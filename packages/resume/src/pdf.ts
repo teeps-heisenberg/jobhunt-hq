@@ -3,7 +3,8 @@
  * LibreOffice is a documented requirement; `findSoffice()` lets callers degrade gracefully.
  */
 import { execFile } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
@@ -55,6 +56,32 @@ export interface ConvertOptions {
   timeoutMs?: number;
 }
 
+const LOCK = join(tmpdir(), 'jobhunt-hq-soffice.lock');
+
+/**
+ * LibreOffice runs once per user: two conversions at the same moment break each other, which
+ * happens when an AI tool tailors several CVs in parallel. This makes them wait their turn, across
+ * processes. A lock left by a crash is ignored once it is older than any conversion can be.
+ */
+async function oneAtATime<T>(maxMs: number, work: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      mkdirSync(LOCK);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      const age = Date.now() - (statSync(LOCK, { throwIfNoEntry: false })?.mtimeMs ?? 0);
+      if (age > maxMs + 10_000) rmSync(LOCK, { recursive: true, force: true });
+      else await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+  try {
+    return await work();
+  } finally {
+    rmSync(LOCK, { recursive: true, force: true });
+  }
+}
+
 /** Converts a DOCX to PDF next to it (or in `outDir`) and returns the PDF path. */
 export async function convertToPdf(
   docxPath: string,
@@ -64,14 +91,9 @@ export async function convertToPdf(
   if (!soffice) throw new SofficeNotFoundError();
   const input = resolve(docxPath);
   const outDir = resolve(options.outDir ?? dirname(input));
-  await execFileAsync(
-    soffice,
-    ['--headless', '--norestore', '--convert-to', 'pdf', '--outdir', outDir, input],
-    {
-      timeout: options.timeoutMs ?? 120_000,
-      windowsHide: true,
-    },
-  );
+  const timeout = options.timeoutMs ?? 120_000;
+  const args = ['--headless', '--norestore', '--convert-to', 'pdf', '--outdir', outDir, input];
+  await oneAtATime(timeout, () => execFileAsync(soffice, args, { timeout, windowsHide: true }));
   const pdf = join(outDir, basename(input).replace(/\.docx$/i, '.pdf'));
   if (!existsSync(pdf)) throw new Error(`soffice reported success but ${pdf} was not written`);
   return pdf;

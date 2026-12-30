@@ -215,6 +215,19 @@ describe('PDF conversion', () => {
   });
 
   it.skipIf(!findSoffice())(
+    'converts several files asked for at the same moment',
+    async () => {
+      const { resume } = buildVariant(example);
+      const dir = mkdtempSync(join(tmpdir(), 'jh-parallel-'));
+      const files = ['a', 'b', 'c'].map((n) => join(dir, `${n}.docx`));
+      for (const file of files) await writeDocx(resume, file);
+      const pdfs = await Promise.all(files.map((file) => convertToPdf(file)));
+      for (const pdf of pdfs) expect(await countPages(pdf)).toBeGreaterThan(0);
+    },
+    120_000,
+  );
+
+  it.skipIf(!findSoffice())(
     'renders the example CV to a two-page-or-less PDF with LibreOffice',
     async () => {
       const { resume } = buildVariant(example);
