@@ -1,89 +1,126 @@
-import { getStats, JOB_STATUSES, listJobs } from '@jobhunt-hq/core';
+import { getStats, type JobSource, listJobs } from '@jobhunt-hq/core';
 
 import { NoJobsYet } from '@/components/empty';
+import { Band, Body } from '@/components/page';
 import { getTracker } from '@/lib/db';
-import { STATUS_TONE } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 
-const RESPONDED = new Set(['Responded', 'Interview', 'Offer', 'Rejected']);
-const APPLIED = new Set(['Applied', ...RESPONDED]);
+const SOURCE_LABEL: Record<JobSource, string> = {
+  bigTech: 'Big tech careers sites',
+  ats: 'Company job boards',
+  remote: 'Remote job sites',
+  research: 'Research institutes',
+  custom: 'Your own boards',
+  manual: 'Added by you',
+};
+const ANSWERED = new Set(['Responded', 'Interview', 'Offer', 'Rejected']);
+const INTERVIEWED = new Set(['Interview', 'Offer']);
 
 export default function StatsPage() {
   const { db } = getTracker();
-  const stats = getStats(db);
-  if (stats.total === 0) return <NoJobsYet />;
   const jobs = listJobs(db);
-  const max = Math.max(1, ...Object.values(stats.byStatus));
-
-  const bySource = new Map<string, { found: number; applied: number; responded: number }>();
-  for (const j of jobs) {
-    const row = bySource.get(j.source) ?? { found: 0, applied: 0, responded: 0 };
-    row.found++;
-    if (APPLIED.has(j.status)) row.applied++;
-    if (RESPONDED.has(j.status)) row.responded++;
-    bySource.set(j.source, row);
+  if (jobs.length === 0) {
+    return (
+      <>
+        <Band title="Stats" />
+        <Body>
+          <NoJobsYet />
+        </Body>
+      </>
+    );
   }
-  const pct = (a: number, b: number) => (b ? `${Math.round((100 * a) / b)}%` : '-');
+  const { applied, responded, companies } = getStats(db);
+  const count = (test: (status: string) => boolean) => jobs.filter((j) => test(j.status)).length;
+  const steps = [
+    { label: 'Found', n: jobs.length },
+    { label: 'Applied', n: applied },
+    { label: 'Answered', n: responded },
+    { label: 'Interview', n: count((s) => INTERVIEWED.has(s)) },
+    { label: 'Offer', n: count((s) => s === 'Offer') },
+  ];
+
+  const sources = [...new Set(jobs.map((j) => j.source))]
+    .map((source) => {
+      const list = jobs.filter((j) => j.source === source);
+      return {
+        source,
+        found: list.length,
+        applied: list.filter((j) => j.status === 'Applied' || ANSWERED.has(j.status)).length,
+        answered: list.filter((j) => ANSWERED.has(j.status)).length,
+      };
+    })
+    .sort((a, b) => b.answered - a.answered || b.found - a.found);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <div className="card">
-        <h2 className="font-semibold">Funnel</h2>
-        <p className="text-sm text-slate-500">
-          {stats.total} jobs at {stats.companies} companies. Applied {stats.applied}, responded{' '}
-          {stats.responded} ({pct(stats.responded, stats.applied)}), follow-ups due{' '}
-          {stats.followUpsDue}.
-        </p>
-        <ul className="mt-3 space-y-1.5">
-          {JOB_STATUSES.map((s) => (
-            <li key={s} className="flex items-center gap-2 text-sm">
-              <span
-                className={`w-24 rounded px-1.5 py-0.5 text-center text-xs font-medium ${STATUS_TONE[s]}`}
-              >
-                {s}
-              </span>
-              <div className="h-4 grow rounded bg-slate-100">
-                <div
-                  className="h-4 rounded bg-[var(--accent)]"
-                  style={{ width: `${(100 * stats.byStatus[s]) / max}%` }}
-                />
-              </div>
-              <span className="w-8 text-right tabular-nums">{stats.byStatus[s]}</span>
-            </li>
-          ))}
-        </ul>
-      </div>
+    <>
+      <Band
+        title={
+          applied
+            ? `${responded} of ${applied} applications got an answer`
+            : 'You have not applied anywhere yet'
+        }
+        aside={`${jobs.length} jobs at ${companies} companies`}
+      />
+      <Body>
+        <div className="grid items-start gap-x-12 gap-y-10 py-3 lg:grid-cols-[1.15fr_1fr]">
+          <section>
+            <h2 className="text-xl">From found to offer</h2>
+            <ol className="mt-5 grid gap-1.5">
+              {steps.map((step, i) => {
+                const before = steps[i - 1]?.n;
+                return (
+                  <li
+                    key={step.label}
+                    className="grid grid-cols-[84px_1fr_120px] items-center gap-4"
+                  >
+                    <span className="font-medium">{step.label}</span>
+                    <span className="flex h-10 items-center">
+                      <span
+                        className="h-full min-w-1 rounded-md bg-accent"
+                        style={{
+                          width: `${(100 * step.n) / jobs.length}%`,
+                          opacity: 0.45 + (0.55 * i) / (steps.length - 1),
+                        }}
+                      />
+                      <b className="pl-3 text-xl tabular-nums">{step.n}</b>
+                    </span>
+                    <span className="text-right text-sm text-muted">
+                      {before
+                        ? `${Math.round((100 * step.n) / before)}% of ${steps[i - 1]!.label.toLowerCase()}`
+                        : ''}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
 
-      <div className="card">
-        <h2 className="font-semibold">By source</h2>
-        <table className="mt-3 w-full text-sm">
-          <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-            <tr>
-              <th className="py-1">Source</th>
-              <th className="py-1 text-right">Found</th>
-              <th className="py-1 text-right">Applied</th>
-              <th className="py-1 text-right">Responded</th>
-              <th className="py-1 text-right">Rate</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[...bySource.entries()]
-              .sort((a, b) => b[1].found - a[1].found)
-              .map(([source, row]) => (
-                <tr key={source} className="border-t border-slate-100">
-                  <td className="py-1">{source}</td>
-                  <td className="py-1 text-right tabular-nums">{row.found}</td>
-                  <td className="py-1 text-right tabular-nums">{row.applied}</td>
-                  <td className="py-1 text-right tabular-nums">{row.responded}</td>
-                  <td className="py-1 text-right tabular-nums">
-                    {pct(row.responded, row.applied)}
-                  </td>
+          <section>
+            <h2 className="text-xl">Where answers come from</h2>
+            <table className="mt-4 w-full text-[15px]">
+              <thead className="text-left text-sm text-muted">
+                <tr>
+                  <th className="py-2 font-medium">Source</th>
+                  <th className="py-2 text-right font-medium">Found</th>
+                  <th className="py-2 text-right font-medium">Applied</th>
+                  <th className="py-2 text-right font-medium">Answered</th>
                 </tr>
-              ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+              </thead>
+              <tbody className="tabular-nums">
+                {sources.map((row) => (
+                  <tr key={row.source} className="border-t border-line">
+                    <td className="py-2.5 pr-3">{SOURCE_LABEL[row.source]}</td>
+                    <td className="py-2.5 text-right">{row.found}</td>
+                    <td className="py-2.5 text-right">{row.applied}</td>
+                    <td className="py-2.5 text-right font-semibold">{row.answered}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+        </div>
+      </Body>
+    </>
   );
 }

@@ -1,86 +1,126 @@
 'use client';
 
 import type { Job, JobStatus } from '@jobhunt-hq/core';
+import { LayoutGroup, motion, MotionConfig } from 'motion/react';
 import Link from 'next/link';
-import { useState, useTransition } from 'react';
+import { useOptimistic, useState, useTransition } from 'react';
 
 import { moveJob } from '@/app/actions';
-import { ScoreBadge } from '@/components/badges';
-import { STATUS_TONE } from '@/lib/format';
+import { Score } from '@/components/score';
+import { relativeDay } from '@/lib/format';
+import { isDue } from '@/lib/tracker-view';
 
-export function Kanban({ jobs, statuses }: { jobs: Job[]; statuses: readonly JobStatus[] }) {
+export function Kanban({
+  jobs: saved,
+  statuses,
+  today,
+}: {
+  jobs: Job[];
+  statuses: readonly JobStatus[];
+  today: string;
+}) {
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<JobStatus | null>(null);
-  const [pending, start] = useTransition();
+  const [, start] = useTransition();
+  const [jobs, place] = useOptimistic(saved, (list, move: { id: string; status: JobStatus }) =>
+    list.map((j) => (j.id === move.id ? { ...j, status: move.status } : j)),
+  );
 
   const drop = (status: JobStatus) => {
     const id = dragging;
     setDragging(null);
     setOver(null);
-    if (!id) return;
-    const job = jobs.find((j) => j.id === id);
-    if (!job || job.status === status) return;
-    start(() => moveJob(id, status));
+    if (!id || jobs.find((j) => j.id === id)?.status === status) return;
+    start(async () => {
+      place({ id, status });
+      await moveJob(id, status);
+    });
   };
 
   return (
-    <div className={`flex gap-3 overflow-x-auto pb-4 ${pending ? 'opacity-70' : ''}`}>
-      {statuses.map((status) => {
-        const column = jobs.filter((j) => j.status === status);
-        return (
-          <section
-            key={status}
-            onDragOver={(e) => {
-              e.preventDefault();
-              if (over !== status) setOver(status);
-            }}
-            onDragLeave={() => setOver(null)}
-            onDrop={(e) => {
-              e.preventDefault();
-              drop(status);
-            }}
-            className={`flex w-60 shrink-0 flex-col rounded-lg border bg-slate-100/60 p-2 ${
-              over === status ? 'border-[var(--accent)]' : 'border-slate-200'
-            }`}
-          >
-            <header className="mb-2 flex items-center justify-between px-1">
-              <span className={`rounded px-1.5 py-0.5 text-xs font-medium ${STATUS_TONE[status]}`}>
-                {status}
-              </span>
-              <span className="text-xs text-slate-500">{column.length}</span>
-            </header>
-            <div className="flex min-h-24 flex-col gap-2">
-              {column.map((job) => (
-                <article
-                  key={job.id}
-                  draggable
-                  onDragStart={() => setDragging(job.id)}
-                  onDragEnd={() => setDragging(null)}
-                  className={`card cursor-grab p-3 text-sm ${dragging === job.id ? 'opacity-40' : ''}`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <Link
-                      href={`/jobs/${job.id}`}
-                      className="font-medium leading-tight hover:underline"
+    <MotionConfig reducedMotion="user">
+      <LayoutGroup>
+        <div className="flex gap-2 overflow-x-auto pb-4">
+          {statuses.map((status) => {
+            const column = jobs.filter((j) => j.status === status);
+            return (
+              <section
+                key={status}
+                aria-label={status}
+                data-stage={status}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (over !== status) setOver(status);
+                }}
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(null);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  drop(status);
+                }}
+                className={`flex w-[212px] shrink-0 grow flex-col rounded-xl p-2 transition-colors duration-150 ${
+                  over === status ? 'bg-accent-soft' : 'bg-sunk'
+                }`}
+              >
+                <h2 className="flex items-baseline justify-between px-1.5 pt-1 pb-2.5 text-[15px]">
+                  {status}
+                  <span className="text-sm font-medium text-muted tabular-nums">
+                    {column.length}
+                  </span>
+                </h2>
+                <div className="flex min-h-28 grow flex-col gap-1.5">
+                  {column.map((job) => (
+                    <motion.div
+                      key={job.id}
+                      layoutId={`card-${job.id}`}
+                      transition={{ type: 'spring', stiffness: 320, damping: 32 }}
                     >
-                      {job.role}
-                    </Link>
-                    <ScoreBadge score={job.score} />
-                  </div>
-                  <div className="mt-1 text-xs text-slate-600">{job.company}</div>
-                  <div className="text-xs text-slate-500">
-                    {job.location}
-                    {job.remote ? ' (remote)' : ''}
-                  </div>
-                  {job.followUpAt && (
-                    <div className="mt-1 text-xs text-slate-500">Follow up {job.followUpAt}</div>
+                      <article
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.effectAllowed = 'move';
+                          setDragging(job.id);
+                        }}
+                        onDragEnd={() => setDragging(null)}
+                        className={`cursor-grab rounded-lg bg-surface p-3 text-sm shadow-[0_1px_2px_rgb(16_32_26/0.12)] transition-opacity active:cursor-grabbing ${
+                          dragging === job.id ? 'opacity-35' : ''
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <Link
+                            href={`/jobs/${job.id}`}
+                            draggable={false}
+                            className="leading-snug font-semibold hover:underline"
+                          >
+                            {job.role}
+                          </Link>
+                          <Score value={job.score} />
+                        </div>
+                        <p className="mt-1 text-[13px] text-muted">
+                          {job.company}, {job.location}
+                        </p>
+                        {isDue(job, today) && (
+                          <p className="mt-1.5 text-xs">
+                            <span className="marked font-semibold">
+                              {relativeDay(job.followUpAt!, today)}
+                            </span>
+                          </p>
+                        )}
+                      </article>
+                    </motion.div>
+                  ))}
+                  {column.length === 0 && (
+                    <p className="grid grow place-content-center text-[13px] text-muted">
+                      Drop a job here
+                    </p>
                   )}
-                </article>
-              ))}
-            </div>
-          </section>
-        );
-      })}
-    </div>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      </LayoutGroup>
+    </MotionConfig>
   );
 }

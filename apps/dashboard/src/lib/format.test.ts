@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { daysUntil, formatDate, param, scoreTone, truncate } from './format.js';
+import { daysUntil, formatDate, param, relativeDay, truncate } from './format.js';
 
 describe('format helpers', () => {
   it('formats dates and tolerates junk', () => {
@@ -17,10 +17,16 @@ describe('format helpers', () => {
     expect(daysUntil(null, today)).toBeNull();
   });
 
-  it('picks tones and truncates', () => {
-    expect(scoreTone(4.5)).toContain('emerald');
-    expect(scoreTone(3.2)).toContain('amber');
-    expect(scoreTone(0)).toContain('slate-500');
+  it('says how far away a day is', () => {
+    const today = '2026-10-22';
+    expect(relativeDay('2026-10-22', today)).toBe('Today');
+    expect(relativeDay('2026-10-23', today)).toBe('Tomorrow');
+    expect(relativeDay('2026-10-26', today)).toBe('In 4 days');
+    expect(relativeDay('2026-10-21', today)).toBe('1 day late');
+    expect(relativeDay('2026-10-12', today)).toBe('10 days late');
+  });
+
+  it('truncates', () => {
     expect(truncate('abcdef', 4)).toBe('abc…');
     expect(truncate('abc', 4)).toBe('abc');
   });

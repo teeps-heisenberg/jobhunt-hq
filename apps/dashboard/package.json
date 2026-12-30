@@ -2,19 +2,22 @@
   "name": "@jobhunt-hq/dashboard",
   "version": "0.1.0",
   "private": true,
-  "description": "Local dashboard on the tracker database: table, kanban, job pages and stats.",
+  "description": "Local dashboard on the tracker database: jobs, outreach, board, table and stats.",
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "dev": "pnpm --filter @jobhunt-hq/core build && next dev --port 3000",
+    "dev": "pnpm --filter @jobhunt-hq/core build && next dev --hostname localhost --port 3000",
     "build": "pnpm --filter @jobhunt-hq/core build && next build",
-    "start": "next start --port 3000",
+    "start": "next start --hostname localhost --port 3000",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run --root ../.. apps/dashboard"
   },
   "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
     "@jobhunt-hq/core": "workspace:*",
     "better-sqlite3": "^13.0.3",
+    "lucide-react": "^1.96.0",
+    "motion": "^15.0.3",
     "next": "^15.5.28",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

@@ -21,22 +21,25 @@ export function daysUntil(iso: string | null | undefined, today = new Date()): n
   return Math.round((target - base) / 86_400_000);
 }
 
-export function scoreTone(score: number): string {
-  if (score >= 4) return 'bg-emerald-100 text-emerald-800';
-  if (score >= 3) return 'bg-amber-100 text-amber-800';
-  if (score > 0) return 'bg-slate-100 text-slate-700';
-  return 'bg-slate-100 text-slate-500';
+/** `Today`, `Tomorrow`, `In 4 days`, `2 days late`. */
+export function relativeDay(iso: string, today: string): string {
+  const days = daysUntil(iso, new Date(`${today}T00:00:00Z`)) ?? 0;
+  if (days === 0) return 'Today';
+  if (days === 1) return 'Tomorrow';
+  if (days > 1) return `In ${days} days`;
+  return days === -1 ? '1 day late' : `${-days} days late`;
 }
 
+/** One hue that deepens as a job moves on; only a rejection leaves it. */
 export const STATUS_TONE: Record<JobStatus, string> = {
-  New: 'bg-slate-100 text-slate-700',
-  Shortlisted: 'bg-blue-100 text-blue-800',
-  Applied: 'bg-indigo-100 text-indigo-800',
-  Responded: 'bg-violet-100 text-violet-800',
-  Interview: 'bg-amber-100 text-amber-800',
-  Offer: 'bg-emerald-100 text-emerald-800',
-  Rejected: 'bg-rose-100 text-rose-800',
-  Skipped: 'bg-slate-100 text-slate-500',
+  New: 'bg-sunk text-fg',
+  Shortlisted: 'bg-accent-soft text-accent',
+  Applied: 'bg-accent/22 text-fg',
+  Responded: 'bg-accent/34 text-fg',
+  Interview: 'bg-accent/46 text-fg',
+  Offer: 'bg-accent text-on-accent',
+  Rejected: 'bg-bad-soft text-bad',
+  Skipped: 'bg-transparent text-muted',
 };
 
 export function truncate(s: string, max: number): string {

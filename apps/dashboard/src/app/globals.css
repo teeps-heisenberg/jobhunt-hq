@@ -1,25 +1,186 @@
 @import 'tailwindcss';
 
+/*
+ * Colour carries meaning, so it stays rare:
+ *   green  = progress and match strength, one hue from pale to deep
+ *   yellow = a highlighter mark: this needs you now
+ *   red    = rejected, or something went wrong
+ */
 :root {
-  --accent: #1f3864;
+  --bg: #f2f5f3;
+  --surface: #ffffff;
+  --sunk: #e6ece8;
+  --line: #d3dcd7;
+  --fg: #10201a;
+  --muted: #50625a;
+  --accent: #0a6a4a;
+  --accent-soft: #d9efe5;
+  --on-accent: #ffffff;
+  --mark: #ffe24a;
+  --on-mark: #2f2700;
+  --bad: #ab2f1d;
+  --bad-soft: #fbe5e0;
+  /* The band at the top keeps its colour in both themes. */
+  --band: #0a3427;
+  --band-raised: #11483a;
+  --band-fg: #eefaf4;
+  --band-muted: #a5cbba;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1613;
+    --surface: #15211c;
+    --sunk: #1e2d26;
+    --line: #2b3c34;
+    --fg: #e8f2ed;
+    --muted: #9ab0a6;
+    --accent: #63d6a6;
+    --accent-soft: #163a2b;
+    --on-accent: #05251a;
+    --bad: #ff9a88;
+    --bad-soft: #3c1e18;
+    --band: #0a2a20;
+    --band-raised: #123a2e;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-mark: var(--mark);
+  --color-on-mark: var(--on-mark);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+  --color-band: var(--band);
+  --color-band-raised: var(--band-raised);
+  --color-band-fg: var(--band-fg);
+  --color-band-muted: var(--band-muted);
+  --font-sans: 'Schibsted Grotesk Variable', ui-sans-serif, system-ui, sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-bg text-fg font-sans text-[15px] leading-normal antialiased;
 }
 
-.btn {
-  @apply inline-flex items-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800 shadow-sm hover:bg-slate-100 disabled:opacity-50;
+h1,
+h2,
+h3 {
+  @apply font-bold tracking-[-0.015em] text-balance;
 }
 
-.btn-primary {
-  @apply border-transparent bg-[var(--accent)] text-white hover:bg-[#2a4a86];
+::selection {
+  background: var(--mark);
+  color: var(--on-mark);
 }
 
-.input {
-  @apply rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm shadow-sm focus:border-[var(--accent)] focus:outline-none;
+* {
+  scrollbar-color: color-mix(in oklab, var(--muted) 45%, transparent) transparent;
+  scrollbar-width: thin;
 }
 
-.card {
-  @apply rounded-lg border border-slate-200 bg-white p-4 shadow-sm;
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.on-band :focus-visible {
+  outline-color: var(--mark);
+}
+
+@layer components {
+  a.link {
+    @apply font-medium text-accent underline decoration-1 underline-offset-[3px] hover:decoration-2;
+  }
+
+  .btn {
+    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-sm font-semibold whitespace-nowrap text-fg transition-colors duration-150 hover:border-accent hover:text-accent active:translate-y-px disabled:pointer-events-none disabled:opacity-45;
+  }
+
+  .btn-primary {
+    @apply border-accent bg-accent text-on-accent hover:text-on-accent;
+  }
+
+  .btn-primary:hover {
+    background: color-mix(in oklab, var(--accent) 86%, var(--fg));
+  }
+
+  .btn-quiet {
+    @apply border-transparent bg-transparent text-muted hover:border-transparent hover:bg-sunk hover:text-fg;
+  }
+
+  .input {
+    @apply min-h-9 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm text-fg transition-colors duration-150 placeholder:text-muted hover:border-muted;
+  }
+
+  /* One flat sheet per region. Rows inside are split by lines, never by more boxes. */
+  .sheet {
+    @apply rounded-xl border border-line bg-surface;
+  }
+}
+
+/* A highlighter stroke behind text, like marking up a printed CV. */
+.marked {
+  background: linear-gradient(transparent 8%, var(--mark) 8% 92%, transparent 92%);
+  color: var(--on-mark);
+  padding: 0.05em 0.3em;
+  margin: 0 -0.1em;
+  border-radius: 0.2em 0.45em 0.25em 0.5em;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+/* New wording is marked with one stroke when a job opens, so the eye goes there first. */
+.marked-stroke {
+  background-repeat: no-repeat;
+  animation: stroke 0.55s var(--ease-out) both;
+}
+
+@keyframes stroke {
+  from {
+    background-size: 0% 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+/* A job in the pipeline: a tiny CV page with a heading and three lines of text. */
+.cv {
+  width: 19px;
+  height: 27px;
+  border-radius: 3px;
+  background-image:
+    linear-gradient(rgb(6 32 23 / 0.5) 0 0), linear-gradient(rgb(6 32 23 / 0.24) 0 0),
+    linear-gradient(rgb(6 32 23 / 0.24) 0 0), linear-gradient(rgb(6 32 23 / 0.24) 0 0);
+  background-position:
+    4px 5px,
+    4px 11px,
+    4px 15px,
+    4px 19px;
+  background-size:
+    7px 2px,
+    11px 1.5px,
+    11px 1.5px,
+    8px 1.5px;
+  background-repeat: no-repeat;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

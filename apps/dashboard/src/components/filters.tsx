@@ -20,17 +20,17 @@ export function Filters({
   batches: string[];
 }) {
   return (
-    <form method="get" className="card flex flex-wrap items-end gap-3">
-      <label className="text-xs text-slate-600">
+    <form method="get" className="flex flex-wrap items-end gap-2.5">
+      <label className="text-[13px] text-muted">
         Search
         <input
           name="q"
           defaultValue={values.q ?? ''}
           placeholder="company or role"
-          className="input mt-1 block w-44"
+          className="input mt-1 block w-48"
         />
       </label>
-      <label className="text-xs text-slate-600">
+      <label className="text-[13px] text-muted">
         Status
         <select name="status" defaultValue={values.status ?? ''} className="input mt-1 block">
           <option value="">any</option>
@@ -41,7 +41,7 @@ export function Filters({
           ))}
         </select>
       </label>
-      <label className="text-xs text-slate-600">
+      <label className="text-[13px] text-muted">
         Min score
         <input
           name="minScore"
@@ -53,7 +53,7 @@ export function Filters({
           className="input mt-1 block w-20"
         />
       </label>
-      <label className="text-xs text-slate-600">
+      <label className="text-[13px] text-muted">
         Region
         <select name="region" defaultValue={values.region ?? ''} className="input mt-1 block">
           <option value="">any</option>
@@ -64,7 +64,7 @@ export function Filters({
           ))}
         </select>
       </label>
-      <label className="text-xs text-slate-600">
+      <label className="text-[13px] text-muted">
         Remote
         <select name="remote" defaultValue={values.remote ?? ''} className="input mt-1 block">
           <option value="">any</option>
@@ -72,7 +72,7 @@ export function Filters({
           <option value="no">on-site</option>
         </select>
       </label>
-      <label className="text-xs text-slate-600">
+      <label className="text-[13px] text-muted">
         Batch
         <select name="batch" defaultValue={values.batch ?? ''} className="input mt-1 block">
           <option value="">any</option>
@@ -83,7 +83,7 @@ export function Filters({
           ))}
         </select>
       </label>
-      <label className="text-xs text-slate-600">
+      <label className="text-[13px] text-muted">
         Found since
         <input
           name="since"
@@ -95,8 +95,8 @@ export function Filters({
       <button type="submit" className="btn btn-primary">
         Filter
       </button>
-      <a href="/" className="btn">
-        Reset
+      <a href="/table" className="btn">
+        Clear
       </a>
     </form>
   );
