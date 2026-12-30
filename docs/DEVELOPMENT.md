@@ -64,23 +64,43 @@ pnpm jh scout-brief <group> [--focus text] [--out file]
 - `renderCoverLetterDocx(letter)` and `renderDocumentDocx(doc)` are the other two prototype renderers ported: a one-page cover letter and a generic title, sections, bullets and key-value document. `documentToMarkdown` renders the same document as Markdown.
 - `renderPackMarkdown(pack)` is the `pack.md` template (SPEC F6): posting links and file paths, posting rules to read first, the cover note, why this role, screening answers with their source, and the "Verify before sending" list. `packFolder(company, role)` gives `output/<company>/<role>`.
 
-## Setup skill (`/setup`)
+## Setup skill (`/setup-profile`)
 `.claude/skills/setup-profile/SKILL.md` walks a new user from an existing CV to validated config: `pnpm jh import-cv <cv>` extracts the text (DOCX via the zip, PDF via pdf.js) into `data/imports/`, Claude drafts `data/master.json` from it without embellishing, interviews for what the CV does not hold, writes `config/profile.yaml` and `config/rules.yaml` from the examples, and `pnpm jh doctor` validates all three files, opens the database and checks for LibreOffice.
 
-## Search skill (`/search`)
+## Search skill (`/job-search`)
 `.claude/skills/job-search/SKILL.md` fans out one `job-scout` subagent per source group. `pnpm jh sources` lists the groups (`bigTech`, `ats`, `remote`, `research`, `custom`) with their enabled state from `rules.sources`; `pnpm jh scout-brief <group>` writes `data/scout/<group>.md`, the brief every scout reads: where to look, the candidate summary, the rules in priority order with the recency cut-off date, every tracked role to skip, and the exact JSON output shape. Scouts return JSON only; `pnpm jh add-jobs` validates, dedupes, scores and stores it.
 
-## Score skill (`/score`)
+## Score skill (`/score-job`)
 `.claude/skills/score-job/SKILL.md` adds a pasted URL through `jh add-jobs` when needed, reads the posting against the rules with the hard blockers first, writes `data/scout/<id>.score.json` (why, gap, visa note, the posting's must-haves as it names them, minimum years, salary, posting date) and runs `pnpm jh score <id> --from <that file>`. The engine computes the number and suggests the status; the skill never sets a score by hand, and a disputed number is fixed by correcting the inputs or the rules.
 
-## Tailor skill (`/tailor`) and claim checker
+## Tailor skill (`/tailor-resume`) and claim checker
 `.claude/skills/tailor-resume/SKILL.md` writes a `VariantSpec` (title, summary, skill order and overrides, project order and cap, at most three re-phrased bullets) and runs `pnpm jh tailor <id> --variant <spec>`. The command renders `output/<company>/<role>/cv.docx` and `cv.pdf`, checks the exact page count against `rules.style.maxPages`, runs the style lint, records both files as artifacts, and prints every piece of text that is not in `data/master.json` as "verify before sending". It exits non-zero until pages and lint pass. The `claim-checker` subagent (`.claude/agents/claim-checker.md`) then classifies every sentence as supported, rephrased or new, and the two lists are merged into the pack's verify section. `pnpm jh tailor generic` renders the untailored master for a layout check.
 
 ## Pack skill (`/pack`)
 `.claude/skills/pack/SKILL.md` writes `data/scout/<id>.pack.json` (cover note paragraphs, why this role, extra screening answers, posting notes, verify items) and runs `pnpm jh pack <id> --from <that file>`. The command adds the standard screening answers from the rules (years from the profile, the `rules.salary` band for the job's location with "flexible", notice period, work authorisation), merges the verify items the tailored CV already carries, renders `output/<company>/<role>/pack.md` and `cover.docx`, lints the text, and records both as artifacts.
 
+## Supporting several AI tools
+Skills and subagents are written once, in `.claude/`. `pnpm sync:skills` copies the skills to `.agents/skills` and converts the subagents to `.codex/agents/*.toml`. Never edit those copies; `tests/ai-tools.test.ts` fails when they differ, when a skill's frontmatter is not valid YAML, or when a skill names one AI tool.
+
+| | Instructions | Skills | Subagents | Browser server |
+|---|---|---|---|---|
+| Claude Code | `CLAUDE.md`, which imports `AGENTS.md` | `.claude/skills` | `.claude/agents` | `.mcp.json` |
+| Codex | `AGENTS.md` | `.agents/skills` | `.codex/agents` | `.codex/config.toml` |
+| Cursor | `AGENTS.md` | `.agents/skills`, `.claude/skills` | `.claude/agents` | `.cursor/mcp.json` |
+
+To see exactly what Codex loads, run `codex debug prompt-input "hi"` and `codex mcp list` in the repo. Keep `AGENTS.md` under 32 KiB, where Codex stops reading.
+
 ## Dashboard
-`apps/dashboard` is a Next.js 15 app (App Router, Tailwind 4) on the same SQLite file as the CLI, read and written only through `@jobhunt-hq/core`. Pages: a table with filters (search, status, min score, region, remote, batch, found since), a kanban board where dragging a card changes the status and records the event, a job page with posting links, why and gap, artifacts and their verify items, the timeline, and forms for status, follow-up date and notes, and a stats page with the funnel and responses by source. `pnpm dev` starts it on your tracker; `pnpm demo` seeds `data/demo/jobhunt.db` from the fictional `data/examples/jobs.json` and starts it there, without touching your data. Set `JH_DB` to point the dashboard at another file.
+`apps/dashboard` is a Next.js 15 app (App Router, Tailwind 4) on the same SQLite file as the CLI, read and written only through `@jobhunt-hq/core`. Pages: jobs (`/`), outreach, board, table, stats, and one page per job. Fonts are bundled, so nothing loads from the network.
+
+Colour carries meaning and stays rare: green is progress and match strength, yellow (`.marked`, `--mark`) means the user should act, red is a rejection or an error. Use the tokens in `globals.css` (`bg-surface`, `text-muted`), which also handle the dark theme, not fixed Tailwind colours. The pipeline (`components/pipeline.tsx`) gives each job a sheet with a stable `layoutId`, so a status change is seen as that sheet moving.
+
+`/files/<artifact id>?job=<job id>` serves generated files and refuses any path outside `output/`. The server listens on localhost only, because it can read your CVs. The page refreshes every five seconds while visible. `pnpm demo` uses `data/demo/jobhunt.db`; delete that folder to seed it again. Set `JH_DB` to point the dashboard at another file.
+
+## Outreach contacts
+`packages/core/src/contacts.ts` defines a contact and works out the next step and its due date; `db/contacts.ts` stores them and skips people already listed. The kit never sends anything: the dashboard and `jh contact-step` only record what the user did.
 
 ## Demo video
-`pnpm record:demo` films the walkthrough in the README on fictional data: it seeds `data/video/`, runs a real tailor and pack, builds and starts the production dashboard on port 3100, records 1920x1080 frames through Chrome's screencast, and fills the local Greenhouse-style fixture form with the apply-assist rules (the take is thrown away if the fixture reports a click on Submit or consent). It writes `output/video/jobhunt-hq-demo.mp4`; add `--gif` to refresh `docs/images/demo.gif`, `--skip-build` to reuse the last dashboard build. It needs ffmpeg with libx264 on `PATH`, or `FFMPEG=<path to ffmpeg>`.
+`pnpm record:demo` renders the film from the live dashboard on fictional data and writes `output/video/jobhunt-hq-demo.mp4` (1920x1080, 60 fps, about five minutes to render). `scripts/film/stage.html` is the set: titles, camera and pointer, all drawn as a function of time. `scripts/film/record.mjs` steps the clock one frame at a time and performs the real actions in between. `scripts/film/score.mjs` synthesises the soundtrack, so there is no music to license. The form in the film is the fixture from `tests/apply`; the render fails if Submit or consent is ever clicked.
+
+Use `--draft` for a one-minute preview, `--skip-build` to reuse the last build, and `--gif` to refresh the images in the README. It needs ffmpeg with libx264 on `PATH`, or `FFMPEG=<path>`.

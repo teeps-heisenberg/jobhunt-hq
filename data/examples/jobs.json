@@ -12,7 +12,12 @@
       "salaryText": "EUR 55-65K",
       "postedAt": "2026-10-20",
       "minYears": 3,
-      "keyRequirements": ["TypeScript", "React", "Node.js", "PostgreSQL"],
+      "keyRequirements": [
+        "TypeScript",
+        "React",
+        "Node.js",
+        "PostgreSQL"
+      ],
       "why": "Same stack as the scheduling product at Example SaaS, including PostgreSQL.",
       "gap": "Posting mentions HL7 integrations, which the master CV does not cover.",
       "source": "ats"
@@ -28,7 +33,12 @@
       "salaryText": "EUR 60-70K",
       "postedAt": "2026-10-18",
       "minYears": 2,
-      "keyRequirements": ["Python", "FastAPI", "OpenAI API", "RAG"],
+      "keyRequirements": [
+        "Python",
+        "FastAPI",
+        "OpenAI API",
+        "RAG"
+      ],
       "why": "ProjectB (Document AI) uses FastAPI and the OpenAI API with validation.",
       "gap": "No robotics domain experience.",
       "source": "ats"
@@ -44,7 +54,12 @@
       "salaryText": "GBP 50-60K",
       "postedAt": "2026-10-15",
       "minYears": 3,
-      "keyRequirements": ["TypeScript", "React", "REST", "customer-facing"],
+      "keyRequirements": [
+        "TypeScript",
+        "React",
+        "REST",
+        "customer-facing"
+      ],
       "why": "Client website and REST API delivery at Example Agency was customer-facing work.",
       "gap": "Role expects on-site work in London four days a week.",
       "source": "bigTech"
@@ -60,7 +75,12 @@
       "salaryText": "USD 3,000-3,800/month",
       "postedAt": "2026-10-12",
       "minYears": 2,
-      "keyRequirements": ["SQL", "Python", "GraphQL", "presentations"],
+      "keyRequirements": [
+        "SQL",
+        "Python",
+        "GraphQL",
+        "presentations"
+      ],
       "why": "ProjectC (Analytics Assistant) answers natural-language questions over an API.",
       "gap": "Posting wants experience running customer workshops.",
       "source": "remote"
@@ -76,7 +96,11 @@
       "salaryText": "EUR 85-100K",
       "postedAt": "2026-10-10",
       "minYears": 7,
-      "keyRequirements": ["Go", "Kubernetes", "Kafka"],
+      "keyRequirements": [
+        "Go",
+        "Kubernetes",
+        "Kafka"
+      ],
       "why": "",
       "gap": "Asks for seven years and a Go stack.",
       "source": "ats"
@@ -91,7 +115,10 @@
       "url": "https://wayne-defense.example/jobs/9981",
       "postedAt": "2026-10-19",
       "minYears": 2,
-      "keyRequirements": ["TypeScript", "Node.js"],
+      "keyRequirements": [
+        "TypeScript",
+        "Node.js"
+      ],
       "why": "",
       "gap": "Citizenship and clearance requirements.",
       "source": "bigTech"
@@ -107,7 +134,12 @@
       "salaryText": "EUR 70-80K",
       "postedAt": "2026-09-30",
       "minYears": 3,
-      "keyRequirements": ["Python", "TypeScript", "evaluation sets", "LLM features"],
+      "keyRequirements": [
+        "Python",
+        "TypeScript",
+        "evaluation sets",
+        "LLM features"
+      ],
       "why": "Shipped an LLM summarisation feature with an evaluation set at Example SaaS.",
       "gap": "Posting prefers a master's degree.",
       "source": "bigTech"
@@ -123,14 +155,348 @@
       "salaryText": "EUR 40-48K",
       "postedAt": "2026-08-01",
       "minYears": 1,
-      "keyRequirements": ["Python", "Docker", "PostgreSQL"],
+      "keyRequirements": [
+        "Python",
+        "Docker",
+        "PostgreSQL"
+      ],
       "why": "Docker and PostgreSQL are in the master skills; Python across two projects.",
       "gap": "Posted over two months ago; may be filled.",
       "source": "research"
+    },
+    {
+      "company": "Brightwater Labs",
+      "role": "Full Stack Engineer",
+      "location": "Lisbon, Portugal",
+      "region": "EU",
+      "remote": false,
+      "visaNote": "",
+      "url": "https://brightwater-labs.example/careers/full-stack-engineer",
+      "salaryText": "EUR 50-60K",
+      "postedAt": "2026-10-19",
+      "minYears": 3,
+      "keyRequirements": [
+        "TypeScript",
+        "React",
+        "GraphQL"
+      ],
+      "why": "GraphQL and React across the scheduling product at Example SaaS.",
+      "gap": "Prefers design-system experience.",
+      "source": "ats"
+    },
+    {
+      "company": "Cobalt Freight",
+      "role": "Backend Engineer",
+      "location": "Remote - EU",
+      "region": "EU",
+      "remote": true,
+      "visaNote": "",
+      "url": "https://cobalt-freight.example/careers/backend-engineer",
+      "salaryText": "EUR 52-60K",
+      "postedAt": "2026-10-17",
+      "minYears": 2,
+      "keyRequirements": [
+        "Node.js",
+        "PostgreSQL",
+        "Redis",
+        "Kafka"
+      ],
+      "why": "Node.js, PostgreSQL and Redis are daily tools at Example SaaS.",
+      "gap": "No Kafka in the master CV.",
+      "source": "ats"
+    },
+    {
+      "company": "Driftwood Games",
+      "role": "Web Engineer",
+      "location": "Amsterdam, Netherlands",
+      "region": "EU",
+      "remote": false,
+      "visaNote": "Relocation support offered",
+      "url": "https://driftwood-games.example/careers/web-engineer",
+      "salaryText": "EUR 55-65K",
+      "postedAt": "2026-10-14",
+      "minYears": 2,
+      "keyRequirements": [
+        "TypeScript",
+        "Next.js",
+        "WebGL"
+      ],
+      "why": "Next.js product work used by 200 clinics.",
+      "gap": "No WebGL or game experience.",
+      "source": "custom"
+    },
+    {
+      "company": "Everline Energy",
+      "role": "Software Engineer, Data Tools",
+      "location": "Dublin, Ireland",
+      "region": "EU",
+      "remote": false,
+      "visaNote": "",
+      "url": "https://everline-energy.example/careers/software-engineer-data-tools",
+      "salaryText": "EUR 55-62K",
+      "postedAt": "2026-10-16",
+      "minYears": 3,
+      "keyRequirements": [
+        "Python",
+        "SQL",
+        "React"
+      ],
+      "why": "ProjectC puts natural-language questions over a data API.",
+      "gap": "No energy sector experience.",
+      "source": "bigTech"
+    },
+    {
+      "company": "Fable Studio",
+      "role": "AI Product Engineer",
+      "location": "Remote - EU",
+      "region": "EU",
+      "remote": true,
+      "visaNote": "",
+      "url": "https://fable-studio.example/careers/ai-product-engineer",
+      "salaryText": "USD 3,200-4,000/month",
+      "postedAt": "2026-10-18",
+      "minYears": 3,
+      "keyRequirements": [
+        "TypeScript",
+        "OpenAI API",
+        "RAG",
+        "evaluation sets"
+      ],
+      "why": "Shipped an LLM feature with an evaluation set at Example SaaS.",
+      "gap": "Team works US afternoon hours.",
+      "source": "remote"
+    },
+    {
+      "company": "Granite Pay",
+      "role": "Full Stack Engineer",
+      "location": "Berlin, Germany",
+      "region": "EU",
+      "remote": false,
+      "visaNote": "EU work permit required",
+      "url": "https://granite-pay.example/careers/full-stack-engineer",
+      "salaryText": "EUR 62-70K",
+      "postedAt": "2026-10-12",
+      "minYears": 3,
+      "keyRequirements": [
+        "TypeScript",
+        "React",
+        "NestJS",
+        "PostgreSQL"
+      ],
+      "why": "Exact stack match with the scheduling product.",
+      "gap": "Payments domain is new.",
+      "source": "ats"
+    },
+    {
+      "company": "Harbour Travel",
+      "role": "Frontend Engineer",
+      "location": "London, UK",
+      "region": "UK",
+      "remote": false,
+      "visaNote": "Sponsorship available",
+      "url": "https://harbour-travel.example/careers/frontend-engineer",
+      "salaryText": "GBP 48-55K",
+      "postedAt": "2026-10-09",
+      "minYears": 2,
+      "keyRequirements": [
+        "React",
+        "Tailwind CSS",
+        "accessibility"
+      ],
+      "why": "React and Tailwind CSS across both roles.",
+      "gap": "No formal accessibility audit work.",
+      "source": "ats"
+    },
+    {
+      "company": "Juniper Learning",
+      "role": "Solutions Engineer",
+      "location": "Remote - EU",
+      "region": "EU",
+      "remote": true,
+      "visaNote": "",
+      "url": "https://juniper-learning.example/careers/solutions-engineer",
+      "salaryText": "USD 2,800-3,400/month",
+      "postedAt": "2026-10-20",
+      "minYears": 2,
+      "keyRequirements": [
+        "TypeScript",
+        "REST",
+        "SQL"
+      ],
+      "why": "REST APIs delivered for agency clients.",
+      "gap": "Some travel to schools.",
+      "source": "remote"
+    },
+    {
+      "company": "Kestrel Maps",
+      "role": "Full Stack Engineer",
+      "location": "Amsterdam, Netherlands",
+      "region": "EU",
+      "remote": false,
+      "visaNote": "Relocation support offered",
+      "url": "https://kestrel-maps.example/careers/full-stack-engineer",
+      "salaryText": "EUR 60-68K",
+      "postedAt": "2026-10-20",
+      "minYears": 3,
+      "keyRequirements": [
+        "TypeScript",
+        "React",
+        "Node.js",
+        "AWS"
+      ],
+      "why": "TypeScript end to end, with AWS and Docker.",
+      "gap": "No geospatial experience.",
+      "source": "bigTech"
+    },
+    {
+      "company": "Lumen Legal",
+      "role": "AI Engineer",
+      "location": "Remote - EU",
+      "region": "EU",
+      "remote": true,
+      "visaNote": "",
+      "url": "https://lumen-legal.example/careers/ai-engineer",
+      "salaryText": "USD 3,500-4,200/month",
+      "postedAt": "2026-10-19",
+      "minYears": 3,
+      "keyRequirements": [
+        "Python",
+        "FastAPI",
+        "RAG",
+        "OpenAI API"
+      ],
+      "why": "ProjectB extracts structured data from PDFs with human review.",
+      "gap": "Legal documents are a new domain.",
+      "source": "ats"
+    },
+    {
+      "company": "Marigold Bank",
+      "role": "Software Engineer",
+      "location": "Dublin, Ireland",
+      "region": "EU",
+      "remote": false,
+      "visaNote": "",
+      "url": "https://marigold-bank.example/careers/software-engineer",
+      "salaryText": "EUR 58-66K",
+      "postedAt": "2026-10-11",
+      "minYears": 4,
+      "keyRequirements": [
+        "Java",
+        "Spring",
+        "PostgreSQL"
+      ],
+      "why": "PostgreSQL experience carries over.",
+      "gap": "Java and Spring are not in the master CV.",
+      "source": "bigTech"
+    },
+    {
+      "company": "Northwind Studio",
+      "role": "Product Engineer",
+      "location": "Remote - EU",
+      "region": "EU",
+      "remote": true,
+      "visaNote": "",
+      "url": "https://northwind-studio.example/careers/product-engineer",
+      "salaryText": "USD 2,600-3,200/month",
+      "postedAt": "2026-10-15",
+      "minYears": 2,
+      "keyRequirements": [
+        "React",
+        "Node.js",
+        "analytics"
+      ],
+      "why": "Owned features end to end at Example SaaS.",
+      "gap": "Wants product analytics experience.",
+      "source": "custom"
+    },
+    {
+      "company": "Orchard Robotics",
+      "role": "Frontend Engineer",
+      "location": "Berlin, Germany",
+      "region": "EU",
+      "remote": false,
+      "visaNote": "",
+      "url": "https://orchard-robotics.example/careers/frontend-engineer",
+      "salaryText": "EUR 55-60K",
+      "postedAt": "2026-10-08",
+      "minYears": 3,
+      "keyRequirements": [
+        "Vue",
+        "TypeScript",
+        "Three.js"
+      ],
+      "why": "TypeScript is the main language.",
+      "gap": "Vue and Three.js are not in the master CV.",
+      "source": "ats"
+    },
+    {
+      "company": "Pinecrest Clinics",
+      "role": "Full Stack Engineer",
+      "location": "Porto, Portugal",
+      "region": "EU",
+      "remote": false,
+      "visaNote": "",
+      "url": "https://pinecrest-clinics.example/careers/full-stack-engineer",
+      "salaryText": "EUR 42-50K",
+      "postedAt": "2026-10-17",
+      "minYears": 2,
+      "keyRequirements": [
+        "Next.js",
+        "NestJS",
+        "PostgreSQL"
+      ],
+      "why": "Same clinic software domain as Example SaaS.",
+      "gap": "On-site four days a week.",
+      "source": "custom"
+    },
+    {
+      "company": "Quillhouse",
+      "role": "Developer Advocate",
+      "location": "Remote - Worldwide",
+      "region": "Global",
+      "remote": true,
+      "visaNote": "",
+      "url": "https://quillhouse.example/careers/developer-advocate",
+      "salaryText": "USD 3,000-3,600/month",
+      "postedAt": "2026-10-13",
+      "minYears": 2,
+      "keyRequirements": [
+        "TypeScript",
+        "writing",
+        "public speaking"
+      ],
+      "why": "Comfortable across the stack the product targets.",
+      "gap": "No public talks in the master CV.",
+      "source": "remote"
+    },
+    {
+      "company": "Ridgeline AI",
+      "role": "Senior Staff Engineer",
+      "location": "Toronto, Canada",
+      "region": "North America",
+      "remote": false,
+      "visaNote": "",
+      "url": "https://ridgeline-ai.example/careers/senior-staff-engineer",
+      "salaryText": "CAD 180-210K",
+      "postedAt": "2026-10-16",
+      "minYears": 9,
+      "keyRequirements": [
+        "Python",
+        "distributed systems"
+      ],
+      "why": "",
+      "gap": "Asks for nine years.",
+      "source": "bigTech"
     }
   ],
   "rejected": [
-    { "title": "Acme Health: Staff Engineer", "reason": "asks for 10 years" },
-    { "title": "relocue.com board", "reason": "could not read: login wall" }
+    {
+      "title": "Acme Health: Staff Engineer",
+      "reason": "asks for 10 years"
+    },
+    {
+      "title": "relocue.com board",
+      "reason": "could not read: login wall"
+    }
   ]
 }

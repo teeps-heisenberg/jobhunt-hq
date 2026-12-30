@@ -1,8 +1,8 @@
 # JobHunt HQ
 
-**An open-source, Claude Code native job-search kit.** Describe yourself once. Claude Code finds roles you can realistically get, scores them honestly, tailors a truthful two-page CV and cover note for each, helps fill application forms without ever submitting, and tracks everything in a local dashboard.
+**An open-source job-search kit for Claude Code, Codex (ChatGPT) and Cursor.** Describe yourself once. Your AI tool finds roles you can realistically get, scores them honestly, tailors a truthful two-page CV and cover note for each, helps fill application forms without ever submitting, and tracks everything in a local dashboard.
 
-![JobHunt HQ in 80 seconds: scouted rows scored by the CLI, the tracker table, the kanban board, a tailored CV with its verify list, and an application form filled without clicking Submit](docs/images/demo.gif)
+![JobHunt HQ in 48 seconds: new jobs landing in the pipeline, a scored role with its reason and gap, new CV wording marked with a highlighter, a job moving to Applied, and a form filled up to the Submit button](docs/images/demo.gif)
 
 > It started as a personal workflow. This repo turns it into a kit anyone can run with their own preferences.
 
@@ -10,7 +10,7 @@
 Most job tools match keywords. JobHunt HQ filters for what actually blocks you (visa, location, years bar, language, clearance) and tells you the gap before you spend an hour on an application. Everything it writes comes from your own master CV, and every sentence it cannot trace back is listed for you to verify.
 
 ## Quick start
-You need Node 22, pnpm 12, [Claude Code](https://claude.com/claude-code), and LibreOffice for PDF rendering (the kit tells you when it is missing).
+You need [Node 22](https://nodejs.org), [pnpm](https://pnpm.io/installation) 12, one of the AI tools below, and [LibreOffice](https://www.libreoffice.org) if you want PDFs (without it you get Word files).
 
 ```bash
 git clone https://github.com/teeps-heisenberg/jobhunt-hq.git
@@ -19,32 +19,55 @@ pnpm install
 pnpm jh doctor      # what is set up, what is missing
 ```
 
-Then open Claude Code in the folder and run the skills in order:
+Then open the `jobhunt-hq` folder in your AI tool and start with setup:
+
+| Tool | Open the folder in | Start with |
+|---|---|---|
+| **Claude Code** | the terminal (`claude`), desktop app or IDE extension | `/setup-profile` |
+| **Codex**, included with ChatGPT | the ChatGPT desktop app, CLI (`codex`) or IDE extension. Choose "trust" when asked. | `$setup-profile` |
+| **Cursor** | the editor (File, Open Folder), in Agent chat | `/setup-profile` |
+
+You can also ask in plain words, such as "set up my profile" or "find me backend roles". Something not working? See [Tool notes](#tool-notes).
 
 | Step | Skill | What happens |
 |---|---|---|
-| 1 | `/setup` | Imports your CV (DOCX or PDF), interviews you, writes `config/profile.yaml`, `config/rules.yaml` and `data/master.json`, validates them. |
-| 2 | `/search [focus]` | One scout agent per source group searches official careers pages and public ATS boards in parallel. The CLI dedupes, scores and stores the rows. |
-| 3 | `/score <id or URL>` | Scores one posting against your rules: hard blockers first, then a 0 to 5 number with why and gap. |
-| 4 | `/tailor <id>` | Builds a variant of your master CV for the role, renders DOCX and PDF, checks the page count and style, flags every new claim. |
-| 5 | `/pack <id>` | Writes `output/<company>/<role>/pack.md`: cover note, why this role, screening answers from your rules, and the verify list. |
-| 6 | `/apply <id>` | Opens the form in a browser, fills the fields it knows, and stops. You attach files, tick boxes and submit. |
-| 7 | `/followups` | Lists due follow-ups and drafts short messages. You send them. |
+| 1 | `setup-profile` | Imports your CV (DOCX or PDF), interviews you, writes `config/profile.yaml`, `config/rules.yaml` and `data/master.json`, validates them. |
+| 2 | `job-search [focus]` | One scout per source group searches official careers pages and public ATS boards. The CLI dedupes, scores and stores the rows. |
+| 3 | `score-job <id or URL>` | Scores one posting against your rules: hard blockers first, then a 0 to 5 number with why and gap. |
+| 4 | `tailor-resume <id>` | Builds a variant of your master CV for the role, renders DOCX and PDF, checks the page count and style, flags every new claim. |
+| 5 | `pack <id>` | Writes `output/<company>/<role>/pack.md`: cover note, why this role, screening answers from your rules, and the verify list. |
+| 6 | `apply-assist <id>` | Opens the form in a browser, fills the fields it knows, and stops. You attach files, tick boxes and submit. |
+| 7 | `follow-ups` | Lists due follow-ups and drafts short messages. You send them. |
 
-Meanwhile `pnpm dev` runs the dashboard on http://localhost:3000. Just looking? `pnpm demo` starts it on a throwaway database filled with fictional data.
+## Your dashboard
+Run `pnpm dev` and open http://localhost:3000. It works the same whichever AI tool you use, and updates by itself while a search runs.
 
-![The tracker table: score, status, company, role, location, follow-up date, why it fits and the main gap](docs/images/dashboard-table.jpg)
+![The jobs page: a headline with what needs you today, every job as a sheet in its stage, the list, and one job open beside it](docs/images/dashboard-jobs.png)
+
+- **Jobs**: the headline says what needs you today. Every job is a sheet in the pipeline, and yellow means it is your turn. Open one to see its score, why it fits, the gap, the tailored CV, and any wording to check before you send it.
+- **Outreach**: people you are contacting, the invite to copy, and when each next step is due. You send every message.
+- **Board**, **Table** and **Stats**: drag jobs between stages, filter everything, and see where answers come from.
+
+Just looking? `pnpm demo` starts it with fictional data and leaves yours alone.
+
+## Tool notes
+- **ChatGPT**: use Codex. A normal chat on chatgpt.com cannot run the kit, because it has no access to the folder on your computer.
+- **Codex** loads this repo's settings (live web search and the form-filling browser) only after you trust the folder.
+- **Cursor** may list a skill twice, because it reads both `.agents/skills` and `.claude/skills`. They are identical, so either works.
+- **Form filling** (`apply-assist`) uses the Playwright browser server in this repo. Approve it when your tool asks. It needs Google Chrome.
+- **Other tools** that read `AGENTS.md` and `.agents/skills`, such as Gemini CLI, may work but are not tested.
 
 ## How it works
 ```
-Claude Code (your terminal)
-  ├─ .claude/skills/*      the workflows: setup, search, score, tailor, pack, apply, followups
+Your AI tool (Claude Code, Codex or Cursor)
+  ├─ AGENTS.md             the shared rules every tool follows
+  ├─ .claude/skills/*      the workflows (copied to .agents/skills for other tools)
   ├─ .claude/agents/*      subagents: job-scout (one per source group), claim-checker
   ├─ Playwright MCP        fills application forms, never submits
   └─ pnpm jh <command>     everything that must be exact and repeatable
         ├─ packages/core    zod schemas, scoring, dedupe, SQLite tracker (Drizzle), the CLI
         ├─ packages/resume  master CV schema, variant builder, DOCX, PDF, page check, style lint
-        └─ apps/dashboard   Next.js on the same SQLite file: table, kanban, job pages, stats
+        └─ apps/dashboard   Next.js on the same SQLite file: jobs, outreach, board, table, stats
 
 config/   profile.yaml, rules.yaml     your preferences (git-ignored; *.example.yaml committed)
 data/     master.json, jobhunt.db      your CV and tracker (git-ignored)
@@ -100,8 +123,8 @@ Skills call these; you can too.
 
 ```
 pnpm jh doctor                      validate config, master, database and LibreOffice
-pnpm jh import-cv <file>            CV text for /setup
-pnpm jh sources                     source groups for /search
+pnpm jh import-cv <file>            CV text for /setup-profile
+pnpm jh sources                     source groups for /job-search
 pnpm jh scout-brief <group>         the brief one scout reads
 pnpm jh add-jobs <file.json>        validate, dedupe, score and insert scouted rows
 pnpm jh list [filters]              table, json or ids
@@ -114,6 +137,9 @@ pnpm jh set-status <id> <status>    with --note and --follow-up
 pnpm jh note <id> <text>
 pnpm jh followups [--days N]        due follow-ups
 pnpm jh followup-sent <id>          record one and set the next date
+pnpm jh add-contacts <file.json>    people you will contact by hand
+pnpm jh contacts [--due]            outreach list and next steps
+pnpm jh contact-step <id> <step>    record a step you did
 pnpm jh stats, export-csv [file]
 ```
 Global options: `--db <path>` (or `JH_DB`), `--config-dir <dir>`, `--master <file>`, `--json`.
@@ -133,7 +159,7 @@ Global options: `--db <path>` (or `JH_DB`), `--config-dir <dir>`, `--master <fil
 
 **A job site stopped working.** Open a "Job source problem" issue with the board URL and what the scout reported. Sources are pluggable; ATS JSON endpoints are preferred because they change least.
 
-**Which models or tools does it need?** Claude Code with its built-in subagents, plus the Playwright MCP for `/apply`. No API keys of your own.
+**Which AI tool or plan do I need?** Claude Code, Codex or Cursor, on a plan that includes it. The kit needs no API keys of its own.
 
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the ground rules (the human submits, no invented claims, local first), the setup, and how to propose changes. Development notes per package are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md); the product spec is [docs/SPEC.md](docs/SPEC.md) and the build plan is [docs/TASKS.md](docs/TASKS.md). This project follows the [Contributor Covenant](CODE_OF_CONDUCT.md).

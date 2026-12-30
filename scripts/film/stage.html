@@ -1,0 +1,513 @@
+<!doctype html>
+<!-- The set for the demo film. record.mjs loads it on the dashboard's own origin, so the live app
+     sits in an iframe the camera can move over. Everything drawn here is a function of time. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      @font-face {
+        font-family: SG;
+        src: url(/__film/font.woff2);
+        font-weight: 400 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #0a3427;
+        color: #eefaf4;
+        font-family: SG, sans-serif;
+      }
+      .abs {
+        pointer-events: none;
+        position: absolute;
+        left: 0;
+        top: 0;
+      }
+      #sheets .s {
+        position: absolute;
+        left: -60px;
+        top: -85px;
+        width: 120px;
+        height: 170px;
+        border-radius: 12px;
+        background-image:
+          linear-gradient(rgb(6 32 23 / 0.55) 0 0), linear-gradient(rgb(6 32 23 / 0.24) 0 0),
+          linear-gradient(rgb(6 32 23 / 0.24) 0 0), linear-gradient(rgb(6 32 23 / 0.24) 0 0),
+          linear-gradient(rgb(6 32 23 / 0.24) 0 0);
+        background-position:
+          22px 26px,
+          22px 60px,
+          22px 82px,
+          22px 104px,
+          22px 126px;
+        background-size:
+          46px 14px,
+          76px 8px,
+          76px 8px,
+          76px 8px,
+          52px 8px;
+        background-repeat: no-repeat;
+      }
+      #big {
+        width: 1920px;
+        height: 1080px;
+        display: grid;
+        place-content: center;
+        text-align: center;
+        font-weight: 800;
+        letter-spacing: -0.035em;
+        line-height: 1.04;
+      }
+      .w {
+        display: inline-block;
+        overflow: hidden;
+        vertical-align: bottom;
+        padding: 0.08em 0.04em 0.12em;
+        margin: -0.08em -0.04em -0.12em;
+      }
+      .w > span {
+        display: inline-block;
+      }
+      .hl {
+        background: linear-gradient(transparent 12%, #ffe24a 12% 90%, transparent 90%) no-repeat;
+        background-size: 0% 100%;
+        border-radius: 0.1em 0.2em 0.12em 0.22em;
+        padding: 0 0.14em;
+        margin: 0 -0.08em;
+      }
+      #win {
+        left: 60px;
+        top: 44px;
+        width: 1800px;
+        height: 800px;
+        border-radius: 22px;
+        overflow: hidden;
+        background: #f2f5f3;
+        box-shadow: 0 40px 90px rgb(0 0 0 / 0.38);
+        transform-origin: 50% 60%;
+      }
+      #win iframe {
+        position: absolute;
+        left: 0;
+        top: 0;
+        border: 0;
+        transform-origin: 0 0;
+      }
+      #cap {
+        left: 60px;
+        top: 872px;
+        width: 1800px;
+        height: 180px;
+        display: grid;
+        align-content: center;
+        font-weight: 750;
+        font-size: 78px;
+        letter-spacing: -0.03em;
+        line-height: 1.08;
+      }
+      #ask {
+        left: 260px;
+        top: 330px;
+        width: 1400px;
+        transform-origin: 50% 0;
+      }
+      #ask .tools {
+        display: flex;
+        gap: 44px;
+        font-size: 46px;
+        font-weight: 700;
+        margin-bottom: 26px;
+        color: #6ea08c;
+      }
+      #ask .box {
+        background: #fff;
+        color: #10201a;
+        border-radius: 26px;
+        padding: 44px 50px;
+        font-size: 62px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        min-height: 164px;
+        box-shadow: 0 30px 70px rgb(0 0 0 / 0.35);
+      }
+      #ask .caret {
+        display: inline-block;
+        width: 5px;
+        height: 58px;
+        margin-left: 6px;
+        vertical-align: -10px;
+        background: #0a6a4a;
+      }
+      #cur {
+        width: 46px;
+        height: 46px;
+        filter: drop-shadow(0 5px 9px rgb(0 0 0 / 0.35));
+      }
+      #ring {
+        width: 90px;
+        height: 90px;
+        margin: -45px;
+        border-radius: 50%;
+        border: 6px solid #ffe24a;
+      }
+      #out {
+        width: 1920px;
+        height: 1080px;
+      }
+      #out .t {
+        position: absolute;
+        left: 800px;
+        white-space: nowrap;
+      }
+      #note {
+        right: 60px;
+        left: auto;
+        top: 1036px;
+        font-size: 22px;
+        color: #7fae9b;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="win" class="abs">
+      <iframe id="app" width="1360" height="850"></iframe>
+      <iframe id="form" width="1360" height="1500"></iframe>
+    </div>
+    <div id="cap" class="abs"></div>
+    <div id="ask" class="abs">
+      <div class="tools"><span>Claude Code</span><span>Codex</span><span>Cursor</span></div>
+      <div class="box"><span id="typed"></span><span class="caret"></span></div>
+    </div>
+    <div id="sheets" class="abs"></div>
+    <div id="big" class="abs"></div>
+    <div id="out" class="abs">
+      <div
+        class="t"
+        style="top: 330px; font-size: 168px; font-weight: 800; letter-spacing: -0.04em"
+      >
+        JobHunt HQ
+      </div>
+      <div class="t" style="top: 548px; font-size: 58px; font-weight: 600">
+        Free, open source, on your computer
+      </div>
+      <div class="t" style="top: 636px; font-size: 46px; color: #a5cbba">
+        For Claude Code, Codex and Cursor
+      </div>
+      <div class="t" style="top: 760px; font-size: 46px; font-weight: 700">
+        <span class="hl" style="color: #2f2700">github.com/teeps-heisenberg/jobhunt-hq</span>
+      </div>
+    </div>
+    <div id="note" class="abs">Fictional jobs and people</div>
+    <div id="ring" class="abs"></div>
+    <svg id="cur" class="abs" viewBox="0 0 24 24">
+      <path
+        d="M4 2v18l5-4.5L12.500 22l3-1.400L12.100 14.200 19 14z"
+        fill="#fff"
+        stroke="#10201a"
+        stroke-width="1.500"
+        stroke-linejoin="round"
+      />
+    </svg>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+      const lerp = (a, b, k) => a + (b - a) * k;
+      const out = (k) => 1 - Math.pow(1 - clamp(k), 4);
+      const inOut = (k) => {
+        const x = clamp(k);
+        return x < 0.5 ? 8 * x ** 4 : 1 - (-2 * x + 2) ** 4 / 2;
+      };
+      /** Overshoots a little, like paper being put down. */
+      const back = (k) => {
+        const x = clamp(k) - 1;
+        return 1 + 2.2 * x ** 3 + 1.2 * x ** 2;
+      };
+      const phase = (t, start, length) => clamp((t - start) / length);
+      const random = (seed) => {
+        const x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
+        return x - Math.floor(x);
+      };
+
+      // Text: each word rises into place; *starred* words get a highlighter stroke.
+      const words = (text) =>
+        text
+          .split('\n')
+          .map((line) =>
+            line
+              .split(' ')
+              .map((word) => {
+                const marked = word.startsWith('*');
+                const clean = word.replaceAll('*', '').replaceAll('_', '\u00a0');
+                return `<span class="w"><span class="${marked ? 'hl' : ''}">${clean}</span></span>`;
+              })
+              .join(' '),
+          )
+          .join('<br>');
+      function setText(el, lines, t) {
+        const now = lines.find((l) => t >= l.from && t < l.to);
+        if (el.dataset.key !== String(now?.from)) {
+          el.dataset.key = String(now?.from);
+          el.innerHTML = now ? `<div>${words(now.text)}</div>` : '';
+          if (now?.size) el.style.fontSize = `${now.size}px`;
+        }
+        if (!now) return;
+        const leave = now.cut ? 0 : phase(t, now.to - 0.22, 0.22);
+        [...el.querySelectorAll('.w > span')].forEach((span, i) => {
+          const k = out(phase(t, now.from + i * (now.step ?? 0.045), 0.5));
+          span.style.transform = `translateY(${lerp(108, 0, k) - leave * 40}%)`;
+          span.style.opacity = 1 - leave;
+          if (span.classList.contains('hl')) {
+            const stroke = inOut(phase(t, now.from + (now.cut ? 0.22 : 0.42) + i * 0.045, 0.4));
+            span.style.backgroundSize = `${stroke * 100}% 100%`;
+            span.style.color = stroke > 0.5 ? '#2f2700' : '';
+          }
+        });
+      }
+
+      const QUESTIONS = [
+        // Already in place on the first frame: that frame is the thumbnail in most feeds.
+        { from: -0.9, to: 1, text: 'Where did_I\n*apply?*', size: 190, cut: true, step: 0.02 },
+        { from: 1, to: 2, text: 'Which CV\ndid I *send?*', size: 190, cut: true, step: 0.02 },
+        { from: 2, to: 3.1, text: 'Who do I\nchase *today?*', size: 190, step: 0.02 },
+        { from: 3.6, to: 6, text: 'Your AI does the paperwork.\nYou do the applying.', size: 124 },
+      ];
+      const CAPTIONS = [
+        { from: 8.9, to: 14, text: 'New matches land in *your* pipeline.' },
+        { from: 14.4, to: 20.6, text: 'Every role gets a score, a reason, and *the_gap.*' },
+        { from: 21, to: 27, text: 'Nothing invented. New wording gets *marked.*' },
+        { from: 27.4, to: 33, text: 'Applied? Click once. Follow-up *scheduled.*' },
+        { from: 33.4, to: 39, text: 'It fills in the form. *Only_you* press Submit.' },
+        { from: 39, to: 40.5, text: 'Drag jobs along the *board.*', step: 0.02 },
+        { from: 40.5, to: 42, text: 'Know who to *message* today.', step: 0.02 },
+        { from: 42, to: 43.5, text: 'See what gets *answers.*', step: 0.02 },
+      ];
+
+      // Camera over the app: the app point (x, y) sits in the middle of the window at scale s.
+      const CAMERA = [
+        { t: 8, x: 680, y: 296, s: 1.36 },
+        { t: 9.4, x: 500, y: 214, s: 1.9 },
+        { t: 13.4, x: 512, y: 212, s: 1.96 },
+        { t: 14.6, x: 680, y: 470, s: 1.33 },
+        { t: 15.9, x: 680, y: 470, s: 1.33 },
+        { t: 17.4, x: 900, y: 586, s: 1.7 },
+        { t: 20.6, x: 900, y: 588, s: 1.74 },
+        { t: 21.9, x: 850, y: 668, s: 2.42 },
+        { t: 26.8, x: 866, y: 672, s: 2.5 },
+        { t: 28, x: 680, y: 306, s: 1.34 },
+        { t: 29, x: 680, y: 306, s: 1.34 },
+        { t: 30.6, x: 650, y: 285, s: 1.46 },
+        { t: 33, x: 650, y: 284, s: 1.48 },
+        { t: 38.9, x: 650, y: 284, s: 1.48 },
+        { t: 38.95, x: 680, y: 326, s: 1.33 },
+        { t: 43.5, x: 680, y: 342, s: 1.38 },
+      ];
+      const WIN = { x: 60, y: 44, w: 1800, h: 800 };
+      function camera(t) {
+        const i = Math.max(
+          0,
+          CAMERA.findLastIndex((c) => c.t <= t),
+        );
+        const a = CAMERA[i];
+        const b = CAMERA[i + 1] ?? a;
+        const long = b.t - a.t > 2;
+        const k = b === a ? 0 : phase(t, a.t, b.t - a.t);
+        const e = long ? k : inOut(k);
+        return { x: lerp(a.x, b.x, e), y: lerp(a.y, b.y, e), s: lerp(a.s, b.s, e) };
+      }
+      const FORM = [
+        { t: 33, y: 330 },
+        { t: 34.3, y: 390 },
+        { t: 36.7, y: 'submit' },
+        { t: 39, y: 'submit' },
+      ];
+      const submitY = () => $('form').contentDocument.querySelector('button').offsetTop - 70;
+      function formCamera(t) {
+        const i = Math.max(
+          0,
+          FORM.findLastIndex((c) => c.t <= t),
+        );
+        const a = FORM[i];
+        const b = FORM[i + 1] ?? a;
+        const at = (c) => (c.y === 'submit' ? submitY() : c.y);
+        const k = b === a ? 0 : phase(t, a.t, b.t - a.t);
+        return { x: 680, y: lerp(at(a), at(b), inOut(k)), s: 1.75 };
+      }
+      const place = (frame, c) => {
+        frame.style.transform = `translate(${WIN.w / 2 - c.x * c.s}px, ${WIN.h / 2 - c.y * c.s}px) scale(${c.s})`;
+      };
+
+      // Sheets: rain, then fall in line, then build the logo at the end.
+      const COLOURS = ['#d3f7e5', '#a9dcc5', '#7fbda3', '#5c9b82'];
+      const STAGES = [14, 10, 8, 5, 3];
+      const sheets = [];
+      STAGES.forEach((n, stage) => {
+        for (let i = 0; i < n; i++) {
+          const id = sheets.length;
+          const el = document.createElement('div');
+          el.className = 's';
+          el.style.background = '';
+          el.style.backgroundColor =
+            stage === 2 && i < 2 ? '#ffe24a' : COLOURS[Math.floor(random(id + 9) * 4)];
+          $('sheets').append(el);
+          const perRow = 5;
+          sheets.push({
+            el,
+            x: 60 + random(id) * 1800,
+            y0: -320 - random(id + 40) * 1500,
+            speed: 560 + random(id + 80) * 460,
+            spin: (random(id + 120) - 0.5) * 300,
+            turn: random(id + 160) * 360,
+            size: 0.95 + random(id + 200) * 0.75,
+            to: {
+              x: 238 + stage * 318 + (i % perRow) * 48,
+              y: 905 - Math.floor(i / perRow) * 68,
+            },
+            delay: random(id + 240) * 0.35 + stage * 0.05,
+          });
+        }
+      });
+      const LOGO = [2, 3, 4].flatMap((n, bar) =>
+        Array.from({ length: n }, (_, i) => ({
+          x: 330 + bar * 156,
+          y: 700 - i * 132,
+          colour: ['#4f8f76', '#a4e3c6', '#ffe24a'][bar],
+        })),
+      );
+      function drawSheets(t) {
+        const show = (s, x, y, scale, turn, alpha) => {
+          s.el.style.opacity = alpha;
+          s.el.style.transform = `translate(${x}px, ${y}px) rotate(${turn}deg) scale(${scale})`;
+        };
+        if (t < 6.6) {
+          for (const s of sheets) {
+            const fall = (time) => ({
+              x: s.x + Math.sin(time * 1.4 + s.turn) * 46,
+              y: s.y0 + s.speed * (time + 0.9),
+              turn: s.turn + s.spin * time,
+            });
+            const from = fall(Math.min(t, 3 + s.delay));
+            const k = back(phase(t, 3 + s.delay, 0.85));
+            const gone = inOut(phase(t, 5.7, 0.6));
+            const wrapped = ((from.y + 400) % 1900) - 300;
+            const y0 = from.y > 1300 ? wrapped : from.y;
+            const turn = ((from.turn + 180) % 360) - 180;
+            show(
+              s,
+              lerp(from.x, s.to.x, k),
+              lerp(y0, s.to.y, k) - gone * 160,
+              lerp(s.size, 0.36, clamp(k)),
+              turn * (1 - k),
+              lerp(0.34, 1, clamp(k * 1.4)) * (1 - gone),
+            );
+          }
+          return;
+        }
+        sheets.forEach((s, i) => {
+          const target = LOGO[i];
+          if (t < 43.4 || !target) return void (s.el.style.opacity = 0);
+          s.el.style.backgroundColor = target.colour;
+          const k = back(phase(t, 43.5 + i * 0.06, 0.8));
+          const angle = random(i + 5) * 6.28;
+          show(
+            s,
+            lerp(target.x + Math.cos(angle) * 1500, target.x, k),
+            lerp(target.y + Math.sin(angle) * 1100, target.y, k),
+            lerp(2, 0.92, clamp(k)) * 1,
+            (1 - k) * (random(i) - 0.5) * 500,
+            1,
+          );
+        });
+      }
+
+      const PROMPT = 'Find me full stack roles in Europe';
+      function drawAsk(t) {
+        const a = $('ask');
+        const enter = out(phase(t, 6.1, 0.6));
+        const leave = inOut(phase(t, 8.35, 0.6));
+        a.style.opacity = t < 6.1 || leave === 1 ? 0 : enter * (1 - leave);
+        a.style.transform = `translateY(${lerp(90, 0, enter) - leave * 260}px) scale(${lerp(1, 0.8, leave)})`;
+        const typed = Math.floor(phase(t, 6.6, 1.35) * PROMPT.length);
+        $('typed').textContent = PROMPT.slice(0, typed);
+        document.querySelector('.caret').style.opacity = t % 0.8 < 0.5 || t < 8 ? 1 : 0;
+        const active = Math.floor(clamp((t - 6.3) / 0.65, 0, 2.99));
+        document.querySelectorAll('#ask .tools span').forEach((el, i) => {
+          el.style.color = i === active ? '#ffe24a' : '#6ea08c';
+        });
+      }
+
+      // The pointer is moved by record.mjs, which knows where the real controls are.
+      const pointer = { path: [], clicks: [] };
+      function drawPointer(t) {
+        const leg = pointer.path.findLast((p) => p.t <= t);
+        $('cur').style.opacity = leg && t < leg.t + leg.d + leg.stay ? 1 : 0;
+        if (leg) {
+          const k = inOut(phase(t, leg.t, leg.d));
+          const x = lerp(leg.from[0], leg.to[0], k);
+          const y = lerp(leg.from[1], leg.to[1], k) - Math.sin(k * Math.PI) * 46;
+          const press = pointer.clicks.some((c) => Math.abs(t - c.t) < 0.09) ? 0.82 : 1;
+          $('cur').style.transform = `translate(${x - 7}px, ${y - 4}px) scale(${press})`;
+        }
+        const click = pointer.clicks.findLast((c) => t >= c.t && t < c.t + 0.5);
+        $('ring').style.opacity = click ? 1 - phase(t, click.t, 0.5) : 0;
+        if (click) {
+          $('ring').style.transform =
+            `translate(${click.x}px, ${click.y}px) scale(${lerp(0.3, 1.25, out(phase(t, click.t, 0.5)))})`;
+        }
+      }
+
+      window.film = {
+        length: 48,
+        pointer,
+        /** Where an element of the app or the form is on screen at time t. */
+        locate(which, el, t) {
+          const c = which === 'form' ? formCamera(t) : camera(t);
+          const r = el.getBoundingClientRect();
+          return [
+            WIN.x + WIN.w / 2 + (r.left + r.width / 2 - c.x) * c.s,
+            WIN.y + WIN.h / 2 + (r.top + r.height / 2 - c.y) * c.s,
+          ];
+        },
+        render(t) {
+          setText($('big'), QUESTIONS, t);
+          $('big').style.placeContent = 'center';
+          $('big').style.transform = t > 3.5 ? 'translateY(-150px)' : '';
+          setText($('cap'), CAPTIONS, t);
+          drawSheets(t);
+          drawAsk(t);
+
+          const enter = out(phase(t, 8.4, 0.9));
+          const leave = inOut(phase(t, 43.15, 0.4));
+          const win = $('win');
+          win.style.opacity = t < 8.4 ? 0 : 1 - leave;
+          // Quick cuts land with a small push.
+          const cut = [33, 39, 40.5, 42].findLast((c) => t >= c && t < c + 0.4);
+          const push = cut === undefined ? 0 : 1 - out(phase(t, cut, 0.4));
+          win.style.transform = `translateY(${lerp(900, 0, enter)}px) scale(${1 - leave * 0.12 - push * 0.035})`;
+          const form = t >= 33 && t < 39;
+          $('form').style.visibility = form ? 'visible' : 'hidden';
+          $('app').style.visibility = form ? 'hidden' : 'visible';
+          place($('app'), camera(t));
+          place($('form'), formCamera(t));
+
+          const end = out(phase(t, 44.1, 0.7));
+          $('out').style.opacity = t < 44 ? 0 : 1;
+          document.querySelectorAll('#out .t').forEach((el, i) => {
+            const k = out(phase(t, 44.1 + i * 0.14, 0.7));
+            el.style.opacity = k;
+            el.style.transform = `translateX(${(1 - k) * 80}px)`;
+          });
+          document.querySelector('#out .hl').style.backgroundSize =
+            `${inOut(phase(t, 45.1, 0.6)) * 100}% 100%`;
+          $('note').style.opacity = t > 8.6 && t < 43 ? 1 : 0;
+          drawPointer(t);
+          return end;
+        },
+      };
+    </script>
+  </body>
+</html>
