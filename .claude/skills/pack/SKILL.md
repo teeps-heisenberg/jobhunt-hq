@@ -1,8 +1,8 @@
 ---
 name: pack
-description: Write the application pack for one tracked job: cover note, why this role, screening answers from the rules, and the verify list, as output/<company>/<role>/pack.md plus cover.docx. Use after /tailor, or for "write the cover note for X".
+description: Write the application pack for one tracked job (cover note, why this role, screening answers from the rules, and the verify list) as pack.md and cover.docx. Use after tailor-resume, or for "write the cover note for X".
 ---
-# Application pack (`/pack <id>`)
+# Application pack
 
 The pack is what the user reads before they apply: a cover note to paste, the reasons the role fits, the screening answers, and every sentence they must verify first. The CLI fills in the facts that come from the rules; you write the prose, from `data/master.json` and the posting only.
 
@@ -37,4 +37,4 @@ Rules:
 It writes `output/<company>/<role>/pack.md` and `cover.docx`, merges the screening answers, merges the verify list, lints the text with `rules.style`, records both files as artifacts, and prints the result. Fix any lint issue in the JSON and rerun until it prints `OK`.
 
 ## 4. Report
-Paste the cover note, then list: the files, the screening answers with their sources, and **Verify before sending** in full. Remind the user that nothing has been sent and that `/apply <id>` fills the form but never submits.
+Paste the cover note, then list: the files, the screening answers with their sources, and **Verify before sending** in full. Remind the user that nothing has been sent and that the `apply-assist` skill fills the form but never submits.

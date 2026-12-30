@@ -2,7 +2,7 @@
 name: score-job
 description: Score one posting against the user's master CV and rules, with why-it-fits and main-gap text. Use when adding a job manually or re-scoring.
 ---
-# Score a job (`/score <id or URL>`)
+# Score a job (by id or URL)
 
 The engine computes the number from `config/rules.yaml`; you supply the inputs it cannot read (requirements, years, salary, posting date) and the two lines a human reads (why, gap). Never set a score by hand.
 
@@ -49,6 +49,6 @@ One block, no more:
 - why and gap as stored
 - the factor that cost the most points and what would change it (for example two missing requirements)
 - visa note
-- next step: `/tailor <id>` or `pnpm jh set-status <id> Skipped --note "..."`
+- next step: the `tailor-resume` skill, or `pnpm jh set-status <id> Skipped --note "..."`
 
 If the user disagrees with the number, do not override it. Check the inputs: a requirement phrased differently from the master skill names, a wrong `minYears`, a missing salary band in `rules.salary`, or a weight in `rules.scoring.weights`. Fix the input or suggest the rules change, then re-run.

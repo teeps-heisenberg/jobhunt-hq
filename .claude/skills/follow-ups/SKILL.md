@@ -2,12 +2,14 @@
 name: follow-ups
 description: List due follow-ups and draft short, polite follow-up messages. Never sends anything.
 ---
-# Follow-ups (`/followups`)
+# Follow-ups
 
 You draft; the user sends. Nothing in this skill emails, messages or posts anything.
 
 ## 1. List
-`pnpm jh followups --json` (add `--days 7` to include the coming week). Each row has the job, status, applied date, follow-up date, days overdue, how many follow-ups were already sent, the last event and the notes. If the list is empty, say so and stop.
+`pnpm jh followups --json` (add `--days 7` to include the coming week). Each row has the job, status, applied date, follow-up date, days overdue, how many follow-ups were already sent, the last event and the notes.
+
+Also run `pnpm jh contacts --due` for outreach steps that are due (people the user is contacting by hand). List them with their next step. If both are empty, say so and stop.
 
 ## 2. Draft, one message per due job
 Read `pnpm jh show <id>` for the context (why it fits, notes, timeline), then write a message of three or four sentences, in the posting's language:

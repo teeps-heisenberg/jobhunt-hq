@@ -1,0 +1,53 @@
+/**
+ * The kit runs in several AI tools. These checks keep the skills readable by all of them and
+ * the generated copies in step with their source in .claude/.
+ */
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { parse as parseToml } from 'smol-toml';
+import { describe, expect, it } from 'vitest';
+
+import { drift, frontmatter } from '../scripts/sync-skills.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const text = (path: string) => readFileSync(join(root, path), 'utf8').replace(/\r\n/g, '\n');
+const usage = text('packages/core/src/cli/run.ts');
+const skills = readdirSync(join(root, '.claude/skills'));
+
+it('generated copies match .claude (run pnpm sync:skills if not)', () => {
+  expect(drift(root)).toEqual([]);
+});
+
+describe.each(skills)('skill %s', (name) => {
+  const { data, body } = frontmatter(text(`.claude/skills/${name}/SKILL.md`));
+
+  it('has valid frontmatter whose name matches its folder', () => {
+    expect(data.name).toBe(name);
+    expect(name).toMatch(/^[a-z0-9-]{1,64}$/);
+    expect(data.description.length).toBeGreaterThan(20);
+    expect(data.description.length).toBeLessThanOrEqual(1024);
+  });
+
+  it('is listed in AGENTS.md and names no single AI tool', () => {
+    expect(text('AGENTS.md')).toContain(`\`${name}\``);
+    expect(body).not.toMatch(/claude code|cursor|codex/i);
+  });
+
+  it('uses only commands the CLI has', () => {
+    const used = [...body.matchAll(/pnpm jh ([a-z][a-z-]+)/g)].map((m) => m[1]!);
+    for (const command of used) expect(usage).toMatch(new RegExp(`^  ${command}\\b`, 'm'));
+  });
+});
+
+it('every tool gets the shared rules and the same browser server', () => {
+  expect(text('CLAUDE.md')).toContain('@AGENTS.md');
+  expect(Buffer.byteLength(text('AGENTS.md'))).toBeLessThan(32 * 1024); // Codex stops reading there
+  const server = 'node_modules/@playwright/mcp/cli.js';
+  expect(text('.mcp.json')).toContain(server);
+  expect(text('.cursor/mcp.json')).toContain(server);
+  const codex = parseToml(text('.codex/config.toml'));
+  expect(codex).toMatchObject({ mcp_servers: { playwright: { args: [server] } } });
+  expect(existsSync(join(root, server))).toBe(true);
+});

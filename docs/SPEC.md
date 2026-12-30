@@ -1,6 +1,6 @@
 # JobHunt HQ: product spec (v0.1)
 
-An open-source, Claude Code native job-search kit. You describe yourself once (profile, rules, master résumé). Claude Code then finds roles that fit, scores them honestly, tailors a two-page résumé and cover note per role, helps fill application forms in a browser **without ever submitting**, and tracks everything in a local dashboard.
+An open-source job-search kit for Claude Code, Codex and Cursor. You describe yourself once (profile, rules, master résumé). Your AI tool then finds roles that fit, scores them honestly, tailors a two-page résumé and cover note per role, helps fill application forms in a browser **without ever submitting**, and tracks everything in a local dashboard.
 
 It grew out of a personal workflow. This repo turns that workflow into something anyone can run with their own preferences.
 
@@ -24,21 +24,21 @@ It grew out of a personal workflow. This repo turns that workflow into something
 ## 3. MVP scope
 | # | Feature | Notes |
 |---|---------|-------|
-| F1 | **Setup** (`/setup`) | Interview-style skill that writes `config/profile.yaml`, `config/rules.yaml` and `data/master.json` from the user's existing CV (PDF/DOCX import) plus answers. |
-| F2 | **Search** (`/search [focus]`) | Spawns parallel `job-scout` subagents, one per source group (big tech, startups via ATS, remote boards, research institutes, user-added boards). Dedupes against the tracker; returns structured rows. |
+| F1 | **Setup** (`/setup-profile`) | Interview-style skill that writes `config/profile.yaml`, `config/rules.yaml` and `data/master.json` from the user's existing CV (PDF/DOCX import) plus answers. |
+| F2 | **Search** (`/job-search [focus]`) | Spawns parallel `job-scout` subagents, one per source group (big tech, startups via ATS, remote boards, research institutes, user-added boards). Dedupes against the tracker; returns structured rows. |
 | F3 | **Score** | Rules-driven: location/visa eligibility, years bar, must-haves vs the master CV, salary band, recency. Output: score 0–5, why, gap, visa note, status suggestion (Shortlisted / New / Skipped). |
 | F4 | **Tracker** | SQLite database (`data/jobhunt.db`) with a Next.js dashboard at `localhost:3000`: table and kanban (New → Shortlisted → Applied → Responded → Interview → Offer / Rejected / Skipped), filters, follow-up dates, links to generated files. |
-| F5 | **Tailor** (`/tailor <job-id>`) | Builds a variant from `master.json` (title, summary, skill order, project order, bullet emphasis), renders DOCX with `docx` and PDF with LibreOffice, checks the page count, runs style rules (e.g. no em dashes), runs the `claim-checker` subagent, and saves to `output/<company>/`. |
+| F5 | **Tailor** (`/tailor-resume <job-id>`) | Builds a variant from `master.json` (title, summary, skill order, project order, bullet emphasis), renders DOCX with `docx` and PDF with LibreOffice, checks the page count, runs style rules (e.g. no em dashes), runs the `claim-checker` subagent, and saves to `output/<company>/`. |
 | F6 | **Pack** | Per role: cover note, "why this role", screening answers (years, salary per rules, notice), a verify list. Markdown in `output/<company>/pack.md`. |
-| F7 | **Apply assist** (`/apply <job-id>`) | Uses Playwright MCP to open the form, fill known fields from profile and pack, and stop. Prints what was filled and what is left (uploads, consent, Submit). |
-| F8 | **Follow-ups** (`/followups`) | Lists due follow-ups and drafts short, polite messages. Never sends them. |
+| F7 | **Apply assist** (`/apply-assist <job-id>`) | Uses Playwright MCP to open the form, fill known fields from profile and pack, and stop. Prints what was filled and what is left (uploads, consent, Submit). |
+| F8 | **Follow-ups** (`/follow-ups`) | Lists due follow-ups and drafts short, polite messages. Never sends them. |
 | F9 | **Status updates** | `/applied <job-id>`, `/responded <job-id> "note"`: one-line status changes from the terminal. |
 
 **Out of MVP:** hosted multi-user web app, email-inbox parsing, auto-submission of any kind, LinkedIn Easy Apply automation, browser extension.
 
 ## 4. Architecture
 ```
-Claude Code (user's terminal)
+AI coding tool: Claude Code, Codex or Cursor
   ├─ CLAUDE.md, .claude/skills/*, .claude/agents/*    ← the "brain": workflows and rules
   ├─ MCP: Playwright (forms), optional filesystem/fetch
   └─ calls local CLI:  pnpm jh <command>             ← deterministic work
@@ -62,14 +62,14 @@ output/   <company>/<role>/cv.pdf, cv.docx, pack.md   (git-ignored)
 - `rules.yaml`: locations allowed (remote-from-country, relocation hubs), visa rules per country, max years bar, hard blockers, salary bands per country/remote, style rules (no em dashes, CV max pages, project order), sources to include and exclude, Google-style application caps.
 - `master.json`: the single source of truth CV: contact, summary variants, skills by group, experience with bullets, projects, education, certifications. JSON schema in `packages/resume/schema.ts`.
 
-## 7. Commands (Claude Code slash commands via skills)
-`/setup`, `/search [focus]`, `/shortlist`, `/tailor <id>`, `/pack <id>`, `/apply <id>`, `/applied <id>`, `/responded <id> "note"`, `/followups`, `/stats`.
+## 7. Commands (skills: `/name` in Claude Code and Cursor, `$name` in Codex)
+`setup-profile`, `job-search [focus]`, `score-job <id or URL>`, `tailor-resume <id>`, `pack <id>`, `apply-assist <id>`, `follow-ups`. Status changes and stats are CLI commands: `pnpm jh set-status`, `pnpm jh stats`.
 
 ## 8. Acceptance criteria (MVP)
-1. A new user can go from clone to first tailored CV in under 30 minutes using `/setup` with their own CV.
-2. `/search` with three parallel scouts returns deduped, scored rows into the DB, and the dashboard shows them without a refresh hack.
-3. `/tailor` produces DOCX and PDF that are exactly `rules.maxPages` pages, contain no banned characters, and list every new claim under "verify".
-4. `/apply` fills a Greenhouse, a Lever and an Ashby test form and stops before Submit. A Playwright test asserts that Submit was never clicked.
+1. A new user can go from clone to first tailored CV in under 30 minutes using `/setup-profile` with their own CV.
+2. `/job-search` with three parallel scouts returns deduped, scored rows into the DB, and the dashboard shows them without a refresh hack.
+3. `/tailor-resume` produces DOCX and PDF that are exactly `rules.maxPages` pages, contain no banned characters, and list every new claim under "verify".
+4. `/apply-assist` fills a Greenhouse, a Lever and an Ashby test form and stops before Submit. A Playwright test asserts that Submit was never clicked.
 5. No file under `config/`, `data/` or `output/` is tracked by git (a test checks `.gitignore`).
 6. Unit tests: scoring rules, dedupe, variant builder, page check, style lint. CI on GitHub Actions: typecheck, lint, test.
 

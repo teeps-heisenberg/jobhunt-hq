@@ -23,6 +23,7 @@ const mustBeIgnored = [
   'data/imports/cv.pdf',
   'output/acme/cv.pdf',
   'output/acme/backend-engineer/pack.md',
+  '.playwright-mcp/page.yml',
   'packages/core/test.db',
   '.env',
   '.env.local',

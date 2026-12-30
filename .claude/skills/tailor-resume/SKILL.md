@@ -2,7 +2,7 @@
 name: tailor-resume
 description: Build a truthful, tailored CV (DOCX + PDF) and cover note for one tracked job. Use for "make a CV for X", "tailor my resume".
 ---
-# Tailor a CV (`/tailor <id>`)
+# Tailor a CV
 
 Everything in the CV must come from `data/master.json`. You may reorder, select and re-phrase; you may not add tools, numbers, responsibilities or levels of experience. Whatever is new goes under **Verify before sending**, and the user decides.
 
@@ -43,10 +43,10 @@ It writes `output/<company>/<role>/cv.docx` and `cv.pdf`, checks the page count 
 Repeat until it prints `OK`. Without LibreOffice the PDF step is skipped and says so; tell the user.
 
 ## 4. Claim check
-Run the `claim-checker` subagent with: the variant spec path, `data/master.json`, `config/profile.yaml`. It returns `{new: [...], rephrased: [...]}` for every sentence of the tailored text. For each `new` claim: either remove it from the spec and re-render, or keep it and add it to the verify list with the agent's suggestion. The engine's list and the agent's `new` list are merged into the final **Verify before sending**.
+Run the `claim-checker` subagent (or, without subagents, follow `.claude/agents/claim-checker.md` yourself as a separate pass) with: the variant spec path, `data/master.json`, `config/profile.yaml`. It returns `{new: [...], rephrased: [...]}` for every sentence of the tailored text. For each `new` claim: either remove it from the spec and re-render, or keep it and add it to the verify list with the agent's suggestion. The engine's list and the agent's `new` list are merged into the final **Verify before sending**.
 
 ## 5. Cover note and pack
-Continue with the `pack` step (`/pack <id>`): cover note, why this role, screening answers, and the merged verify list, written to `output/<company>/<role>/pack.md`.
+Continue with the `pack` skill: cover note, why this role, screening answers, and the merged verify list, written to `output/<company>/<role>/pack.md`.
 
 ## 6. Report
 - the files, with the page count

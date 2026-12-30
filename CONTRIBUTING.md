@@ -1,6 +1,6 @@
 # Contributing to JobHunt HQ
 
-Thanks for helping. This project is small and opinionated: it exists so that people can run an honest, local job search with Claude Code. Contributions that keep it honest, local and simple are welcome.
+Thanks for helping. This project is small and opinionated: it exists so that people can run an honest, local job search with the AI tool they already use. Contributions that keep it honest, local and simple are welcome.
 
 ## Ground rules
 - **The human submits.** No change may make the kit click Submit, Send or Apply, tick consent boxes, solve CAPTCHAs, log in to sites, or type passwords, IDs or payment details. Pull requests that add auto-apply or scraping behind logins will be closed.
@@ -26,7 +26,7 @@ Node 22 and pnpm 12. LibreOffice is only needed for PDF rendering; tests skip it
 ## Style
 - TypeScript strict, ESM, zod at every boundary.
 - No em dashes in generated application text; the style lint enforces it, and the docs follow the same rule.
-- Skills are Markdown in `.claude/skills/<name>/SKILL.md`. Keep them procedural: numbered steps, the CLI commands to run, and the rules the step must respect.
+- Skills are Markdown in `.claude/skills/<name>/SKILL.md`. Run `pnpm sync:skills` after editing one, so Codex and Cursor get the same text; a test fails if you forget. Do not rely on a feature of one AI tool without a fallback for the others. Keep them procedural: numbered steps, the CLI commands to run, and the rules the step must respect.
 
 ## Reporting a problem
 Use the issue templates. For a job site that stopped working, include the site, the source group (`bigTech`, `ats`, `remote`, `research`, `custom`) and what the scout returned, without any personal data.

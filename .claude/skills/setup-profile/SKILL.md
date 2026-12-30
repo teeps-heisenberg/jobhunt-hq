@@ -2,7 +2,7 @@
 name: setup-profile
 description: First-run setup. Import the user's existing CV and interview them to create profile.yaml, rules.yaml and master.json.
 ---
-# Setup (`/setup`)
+# Setup
 
 Goal: in under 30 minutes, the user has `config/profile.yaml`, `config/rules.yaml` and `data/master.json` that validate, built only from their CV and their answers. All three files are git-ignored and stay on their machine.
 
@@ -59,7 +59,7 @@ Rules (`config/rules.yaml`, see `config/rules.example.yaml`):
 3. Never write passwords, national IDs, dates of birth or payment details into any file, even if the user offers them.
 
 ## 5. Check the rendering
-Render one untailored CV from the master so the user can check the layout and page count: `pnpm jh tailor generic` (arrives with the tailor skill; until then, say that the master is ready and `/tailor <job-id>` will render it per role).
+Render one untailored CV from the master so the user can check the layout and page count: `pnpm jh tailor generic`. It writes `output/generic/`.
 
 ## 6. Report
-List the three files, the page count if rendered, and anything still marked as a question. Remind the user that these files are git-ignored and that `/search` is the next step.
+List the three files, the page count if rendered, and anything still marked as a question. Remind the user that these files are git-ignored and that the `job-search` skill is the next step, and that `pnpm dev` opens their dashboard at http://localhost:3000.

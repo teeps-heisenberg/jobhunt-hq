@@ -48,7 +48,7 @@ export function loadConfigFile<T>(schema: ZodType<T>, path: string): T {
     const name = basename(absolute);
     const example = name.replace(/\.ya?ml$/, '.example.yaml');
     throw new ConfigError(
-      `${absolute}: not found. Copy config/${example} to ${name} and fill it in, or run /setup.`,
+      `${absolute}: not found. Copy config/${example} to ${name} and fill it in, or run the setup-profile skill.`,
       absolute,
     );
   }

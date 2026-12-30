@@ -2,7 +2,7 @@
   "name": "jobhunt-hq",
   "version": "0.1.0",
   "private": true,
-  "description": "An open-source, Claude Code native job-search kit.",
+  "description": "An open-source, local-first job-search kit for Claude Code, Codex and Cursor.",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.11.2",
@@ -23,20 +23,24 @@
     "build": "pnpm --filter @jobhunt-hq/dashboard build",
     "demo": "node scripts/demo.mjs",
     "test:e2e": "playwright test",
-    "record:demo": "node scripts/record-demo.mjs"
+    "record:demo": "node scripts/film/record.mjs",
+    "sync:skills": "node scripts/sync-skills.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@jobhunt-hq/core": "workspace:*",
+    "@playwright/mcp": "^0.0.88",
     "@playwright/test": "^1.64.1",
     "@types/node": "^26.6.5",
     "eslint": "^10.13.0",
     "eslint-config-prettier": "^10.1.8",
     "ignore": "^7.0.13",
     "prettier": "^3.9.10",
+    "smol-toml": "^1.9.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.72.0",
-    "vitest": "^5.0.5"
+    "vitest": "^5.0.5",
+    "yaml": "^2.9.1"
   }
 }

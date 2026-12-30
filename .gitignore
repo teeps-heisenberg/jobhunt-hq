@@ -16,6 +16,8 @@ config/*.yaml
 config/*.yml
 !config/*.example.yaml
 !config/*.example.yml
+# Page snapshots from the form-filling browser can hold a filled-in application
+.playwright-mcp/
 data/*
 !data/examples/
 output/

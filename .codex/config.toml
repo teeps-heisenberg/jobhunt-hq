@@ -1,0 +1,9 @@
+# Codex settings for this repo. Codex loads them once you trust the folder.
+
+# Job postings change daily: read live pages instead of Codex's cached index.
+web_search = "live"
+
+# Used by the apply-assist skill to fill application forms. It never submits them.
+[mcp_servers.playwright]
+command = "node"
+args = ["node_modules/@playwright/mcp/cli.js"]
