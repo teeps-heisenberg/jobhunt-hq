@@ -6,7 +6,7 @@ There are two kinds of work here:
 1. **Running the kit for a user**: finding roles, tailoring CVs, tracking applications. Use the skills below and follow the hard rules every time.
 2. **Building the kit itself** (TypeScript monorepo, Next.js dashboard). Follow `docs/SPEC.md`, `docs/DEVELOPMENT.md` and `CONTRIBUTING.md`.
 
-If the user has just cloned the repo and asks how to start, run `pnpm jh doctor` and follow what it says.
+If the user is new, stuck, or asks how something works, use the `guide` skill. `docs/GUIDE.md` is the one walkthrough: answer from it, and tell the user they can read it on the dashboard's Help page or with `pnpm jh guide`. If you change a step, change it there.
 
 ## Hard rules when running the kit
 - Never click Submit, Send, Apply, Accept or any consent checkbox. Never type passwords, national IDs, dates of birth or payment details. Fill fields, then stop and list what is left.
@@ -23,6 +23,7 @@ Each skill is a folder with a `SKILL.md`. Read the whole file before starting, a
 
 | When the user wants to | Skill |
 |---|---|
+| know how to use the kit, or what to do next | `guide` |
 | set up, import their CV, change their preferences | `setup-profile` |
 | find jobs, run a search | `job-search` |
 | score or add one posting, by id or URL | `score-job` |
@@ -36,7 +37,7 @@ Users start a skill with `/name` in Claude Code and Cursor, or `$name` in Codex.
 ## When your tool lacks something a skill asks for
 - **Subagents** (`job-scout`, `claim-checker`): if you can start subagents, do, in parallel for scouts. If not, read `.claude/agents/<name>.md` and do that job yourself, one brief at a time, before moving on.
 - **Reading live web pages**: scouts must open each posting to confirm it is live. If you only have cached search results and cannot fetch pages, say so and mark the row's `gap` with "not verified live".
-- **A browser** (`apply-assist` only): use the Playwright MCP server configured in this repo, or your built-in browser tool. If you have neither, print the output of `pnpm jh apply-plan <id>` so the user can fill the form themselves.
+- **A browser** (`apply-assist` only): use the Playwright MCP server configured in this repo, or your built-in browser tool. The server needs Google Chrome; if it is missing, offer the install command that `pnpm jh doctor` prints. If you have neither, print the output of `pnpm jh apply-plan <id>` so the user can fill the form themselves.
 
 ## The user's dashboard
 `pnpm dev` opens the tracker at http://localhost:3000: job cards, tailored CV downloads, outreach, board and stats. It reads the same database as the CLI and refreshes by itself. `pnpm demo` shows it with fictional data. After a search or a tailored CV, tell the user they can see it there.
@@ -67,7 +68,8 @@ data/examples      fictional master.json, jobs and contacts for tests and demos
 
 ## Useful commands
 - `pnpm jh --help`: every CLI command
-- `pnpm jh doctor`: what is set up and what is missing
+- `pnpm jh doctor`: what is set up, what is missing and how to install it
+- `pnpm jh guide`: the user's walkthrough (`docs/GUIDE.md`)
 - `pnpm jh list --status Shortlisted --min-score 4`
 - `pnpm jh set-status <id> <status> [--note ...]`
 - `pnpm check`: typecheck, lint, format, unit and browser tests

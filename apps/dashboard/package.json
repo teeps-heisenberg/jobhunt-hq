@@ -17,6 +17,7 @@
     "@jobhunt-hq/core": "workspace:*",
     "better-sqlite3": "^13.0.3",
     "lucide-react": "^1.96.0",
+    "marked": "^18.4.5",
     "motion": "^15.0.3",
     "next": "^15.5.28",
     "react": "^19.3.1",

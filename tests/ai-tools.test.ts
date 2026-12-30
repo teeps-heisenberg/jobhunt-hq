@@ -51,3 +51,26 @@ it('every tool gets the shared rules and the same browser server', () => {
   expect(codex).toMatchObject({ mcp_servers: { playwright: { args: [server] } } });
   expect(existsSync(join(root, server))).toBe(true);
 });
+
+describe('docs/GUIDE.md', () => {
+  const guide = text('docs/GUIDE.md');
+
+  it('names only skills, commands and scripts that exist', () => {
+    const scripts = Object.keys(JSON.parse(text('package.json')).scripts);
+    for (const [, name] of guide.matchAll(/`[/$]([a-z-]+)`/g)) expect(skills).toContain(name);
+    for (const name of skills) expect(guide).toContain(`/${name}\``);
+    for (const [, name] of guide.matchAll(/pnpm jh ([a-z-]+)/g)) {
+      expect(usage).toMatch(new RegExp(`^  ${name}\\b`, 'm'));
+    }
+    for (const [, name] of guide.matchAll(/^pnpm (?!jh\b|install\b)([a-z:-]+)/gm)) {
+      expect(scripts).toContain(name);
+    }
+  });
+
+  it('gives the same install commands as pnpm jh doctor', () => {
+    const setup = text('packages/core/src/setup.ts');
+    const commands = [...setup.matchAll(/'((?:winget|brew) install [^']+)'/g)].map((m) => m[1]!);
+    expect(commands).toHaveLength(4);
+    for (const command of commands) expect(guide).toContain(`\`${command}\``);
+  });
+});

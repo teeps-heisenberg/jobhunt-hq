@@ -7,7 +7,16 @@ description: First-run setup. Import the user's existing CV and interview them t
 Goal: in under 30 minutes, the user has `config/profile.yaml`, `config/rules.yaml` and `data/master.json` that validate, built only from their CV and their answers. All three files are git-ignored and stay on their machine.
 
 ## 0. Check the state
-Run `pnpm jh doctor`. It reports which of the three files exist and validate, whether the database opens, and whether LibreOffice is installed for PDF rendering. Skip any step below whose file already validates, unless the user wants to redo it.
+1. Tell the user in two or three lines what will happen: you read their CV, ask some questions, and write three files that stay on their computer. They can stop and continue later.
+2. Run `pnpm jh doctor`. `ok` is ready, `todo` is not made yet, `FAIL` needs fixing, `opt` is an optional app that is not installed. If the command cannot run, help them with sections 1 and 2 of `docs/GUIDE.md` first.
+3. Skip any step below whose file already validates, unless the user wants to redo it.
+
+## Optional apps
+For each `opt` line, tell the user what the app is for, using the reason `doctor` prints, and offer to install it with the command on its `Install:` line:
+- LibreOffice turns CVs into PDF. Without it they get Word files.
+- Google Chrome lets you fill in application forms with `apply-assist`.
+
+Install only the ones they say yes to, one at a time, then run `pnpm jh doctor` again. If the line shows a web address, or the command fails, give them the address and let them install it. If they say no or later, carry on: setup does not need either app. Never install anything without a yes.
 
 ## 1. Import the CV
 1. Ask for the path to their current CV (DOCX, PDF or TXT).
@@ -62,4 +71,9 @@ Rules (`config/rules.yaml`, see `config/rules.example.yaml`):
 Render one untailored CV from the master so the user can check the layout and page count: `pnpm jh tailor generic`. It writes `output/generic/`.
 
 ## 6. Report
-List the three files, the page count if rendered, and anything still marked as a question. Remind the user that these files are git-ignored and that the `job-search` skill is the next step, and that `pnpm dev` opens their dashboard at http://localhost:3000.
+List the three files, the page count if rendered, and anything still marked as a question. If an optional app is still missing, say once what they will miss and the command that installs it.
+
+Then give the user their next steps:
+- The `job-search` skill finds their first jobs. Offer to start it now.
+- `pnpm dev` opens their dashboard at http://localhost:3000.
+- The full walkthrough is always there: the Help page in the dashboard, `pnpm jh guide`, or asking you.

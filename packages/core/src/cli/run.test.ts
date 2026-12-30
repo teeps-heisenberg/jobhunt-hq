@@ -452,16 +452,18 @@ describe('show, import-cv, doctor', () => {
       /^ok {3}data\/master\.json\s+Sam Rivera, 2 positions, 3 projects, 6 skill groups$/m,
     );
     expect(text).toMatch(/^ok {3}database\s+.*jobhunt\.db \(0 jobs\)$/m);
-    expect(text).toMatch(/^(ok {2}|FAIL) LibreOffice/m);
+    expect(text).toMatch(/^(ok {2}|opt ) LibreOffice/m);
+    expect(text).toMatch(/^(ok {2}|opt ) Google Chrome/m);
+    expect(text).toContain('Ready. Ask your AI tool to find jobs');
 
     writeFileSync(join(cwd, 'data/master.json'), JSON.stringify({ name: 'X' }));
     out = [];
     err = [];
     expect(await jh('doctor', '--config-dir', 'nowhere')).toBe(1);
     const failed = out.join('\n');
-    expect(failed).toMatch(/^FAIL config\/profile\.yaml\s+.*profile\.yaml: not found/m);
+    expect(failed).toMatch(/^todo config\/profile\.yaml\s+not made yet/m);
     expect(failed).toMatch(/^FAIL data\/master\.json\s+.*invalid\.\n {5} {2}- title: /m);
-    expect(err.at(-1)).toBe('3 checks failed');
+    expect(err.at(-1)).toBe('1 thing to fix');
     expect(failed).toContain(
       'Next: open this folder in Claude Code, Codex or Cursor and ask: set up my profile.',
     );
@@ -476,7 +478,20 @@ describe('show, import-cv, doctor', () => {
       'data/master.json',
       'database',
       'LibreOffice',
+      'Google Chrome',
     ]);
+  });
+
+  it('doctor treats a first run as normal, not as an error', async () => {
+    const args = ['--config-dir', 'nowhere', '--master', 'nowhere.json'];
+    expect(await jh('doctor', ...args)).toBe(0);
+    expect(err).toEqual([]);
+    expect(out.join('\n')).toContain('ask: set up my profile');
+  });
+
+  it('prints the walkthrough', async () => {
+    expect(await jh('guide')).toBe(0);
+    expect(out.join('\n')).toMatch(/^# JobHunt HQ guide\n/);
   });
 });
 

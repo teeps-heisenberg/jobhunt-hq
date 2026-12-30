@@ -63,7 +63,7 @@ output/   <company>/<role>/cv.pdf, cv.docx, pack.md   (git-ignored)
 - `master.json`: the single source of truth CV: contact, summary variants, skills by group, experience with bullets, projects, education, certifications. JSON schema in `packages/resume/schema.ts`.
 
 ## 7. Commands (skills: `/name` in Claude Code and Cursor, `$name` in Codex)
-`setup-profile`, `job-search [focus]`, `score-job <id or URL>`, `tailor-resume <id>`, `pack <id>`, `apply-assist <id>`, `follow-ups`. Status changes and stats are CLI commands: `pnpm jh set-status`, `pnpm jh stats`.
+`setup-profile`, `job-search [focus]`, `score-job <id or URL>`, `tailor-resume <id>`, `pack <id>`, `apply-assist <id>`, `follow-ups`, `guide`. Status changes and stats are CLI commands: `pnpm jh set-status`, `pnpm jh stats`.
 
 ## 8. Acceptance criteria (MVP)
 1. A new user can go from clone to first tailored CV in under 30 minutes using `/setup-profile` with their own CV.

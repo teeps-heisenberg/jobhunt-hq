@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import type { ReactNode } from 'react';
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
@@ -40,7 +41,14 @@ export function NoJobsYet() {
           ))}
         </tbody>
       </table>
-      <p className="mt-5 text-muted">
+      <p className="mt-5">
+        First time here?{' '}
+        <Link href="/help" className="link">
+          Follow the step-by-step guide
+        </Link>
+        . It also shows what is still missing on this computer.
+      </p>
+      <p className="mt-2 text-muted">
         Just looking? Run <code className="font-mono text-sm">pnpm demo</code> to see this page
         filled with fictional jobs.
       </p>

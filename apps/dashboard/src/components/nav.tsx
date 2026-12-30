@@ -9,6 +9,7 @@ const NAV = [
   { href: '/board', label: 'Board' },
   { href: '/table', label: 'Table' },
   { href: '/stats', label: 'Stats' },
+  { href: '/help', label: 'Help' },
 ];
 
 export function Nav() {

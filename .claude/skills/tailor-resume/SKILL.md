@@ -40,7 +40,7 @@ It writes `output/<company>/<role>/cv.docx` and `cv.pdf`, checks the page count 
 - `lint`: fix every issue in the spec and rerun.
 - `verify before sending`: the engine's list of text that is not in the master (title, summary, overrides, bullets).
 
-Repeat until it prints `OK`. Without LibreOffice the PDF step is skipped and says so; tell the user.
+Repeat until it prints `OK`. Without LibreOffice the PDF step is skipped and says so. Tell the user they have the Word file, and offer the install command that `pnpm jh doctor` prints.
 
 ## 4. Claim check
 Run the `claim-checker` subagent (or, without subagents, follow `.claude/agents/claim-checker.md` yourself as a separate pass) with: the variant spec path, `data/master.json`, `config/profile.yaml`. It returns `{new: [...], rephrased: [...]}` for every sentence of the tailored text. For each `new` claim: either remove it from the spec and re-render, or keep it and add it to the verify list with the agent's suggestion. The engine's list and the agent's `new` list are merged into the final **Verify before sending**.

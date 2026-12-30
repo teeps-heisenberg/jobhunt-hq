@@ -64,6 +64,11 @@ pnpm jh scout-brief <group> [--focus text] [--out file]
 - `renderCoverLetterDocx(letter)` and `renderDocumentDocx(doc)` are the other two prototype renderers ported: a one-page cover letter and a generic title, sections, bullets and key-value document. `documentToMarkdown` renders the same document as Markdown.
 - `renderPackMarkdown(pack)` is the `pack.md` template (SPEC F6): posting links and file paths, posting rules to read first, the cover note, why this role, screening answers with their source, and the "Verify before sending" list. `packFolder(company, role)` gives `output/<company>/<role>`.
 
+## Setup checks and the guide
+`docs/GUIDE.md` is the only walkthrough. GitHub, `pnpm jh guide`, the dashboard's Help page and the `guide` skill all show or read that file, so change a step there and nowhere else. `tests/ai-tools.test.ts` checks that every skill, command and script it names exists.
+
+`checkSetup()` in `packages/core/src/setup.ts` decides what is ready, not made yet, broken or optional, and holds the install commands for LibreOffice and Google Chrome. `pnpm jh doctor` prints it and the Help page shows it without any details from the user's files. A file that is not made yet is a normal first run and exits 0; a broken file exits 1.
+
 ## Setup skill (`/setup-profile`)
 `.claude/skills/setup-profile/SKILL.md` walks a new user from an existing CV to validated config: `pnpm jh import-cv <cv>` extracts the text (DOCX via the zip, PDF via pdf.js) into `data/imports/`, Claude drafts `data/master.json` from it without embellishing, interviews for what the CV does not hold, writes `config/profile.yaml` and `config/rules.yaml` from the examples, and `pnpm jh doctor` validates all three files, opens the database and checks for LibreOffice.
 

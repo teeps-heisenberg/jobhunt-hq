@@ -10,24 +10,30 @@
 Most job tools match keywords. JobHunt HQ filters for what actually blocks you (visa, location, years bar, language, clearance) and tells you the gap before you spend an hour on an application. Everything it writes comes from your own master CV, and every sentence it cannot trace back is listed for you to verify.
 
 ## Quick start
-You need [Node 22](https://nodejs.org), [pnpm](https://pnpm.io/installation) 12, one of the AI tools below, and [LibreOffice](https://www.libreoffice.org) if you want PDFs (without it you get Word files).
+**New to this? Follow the [step-by-step guide](docs/GUIDE.md).** It goes from nothing installed to your first tailored CV, for Windows and Mac.
 
-```bash
-git clone https://github.com/teeps-heisenberg/jobhunt-hq.git
-cd jobhunt-hq
-pnpm install
-pnpm jh doctor      # what is set up, what is missing
-```
+1. **Install** [Git](https://git-scm.com/downloads), [Node 22 or newer](https://nodejs.org), then pnpm with `npm install -g pnpm`.
+2. **Download the kit:**
+   ```bash
+   git clone https://github.com/teeps-heisenberg/jobhunt-hq.git
+   cd jobhunt-hq
+   pnpm install
+   ```
+3. **Look around** with made-up jobs, if you like: `pnpm demo`, then open http://localhost:3000.
+4. **Set up your profile.** Open the `jobhunt-hq` folder in your AI tool and send the first message. It reads your CV, asks a few questions, and offers to install the two optional apps: LibreOffice for PDF files and Google Chrome for filling in forms.
 
-Then open the `jobhunt-hq` folder in your AI tool and start with setup:
+   | Tool | Open the folder in | First message |
+   |---|---|---|
+   | **Claude Code** | the terminal (`claude`), desktop app or IDE extension | `/setup-profile` |
+   | **Codex**, included with ChatGPT | the ChatGPT desktop app, CLI (`codex`) or IDE extension. Choose "trust" when asked. | `$setup-profile` |
+   | **Cursor** | the editor (File, Open Folder), in Agent chat | `/setup-profile` |
 
-| Tool | Open the folder in | Start with |
-|---|---|---|
-| **Claude Code** | the terminal (`claude`), desktop app or IDE extension | `/setup-profile` |
-| **Codex**, included with ChatGPT | the ChatGPT desktop app, CLI (`codex`) or IDE extension. Choose "trust" when asked. | `$setup-profile` |
-| **Cursor** | the editor (File, Open Folder), in Agent chat | `/setup-profile` |
+5. **Find jobs:** ask "find me backend roles", then run `pnpm dev` to see them in your dashboard.
 
-You can also ask in plain words, such as "set up my profile" or "find me backend roles". Something not working? See [Tool notes](#tool-notes).
+**Lost?** The guide is always at hand: **Help** in the dashboard, `pnpm jh guide` in a terminal, or ask your AI tool "what should I do next?". `pnpm jh doctor` shows what is missing and how to install it.
+
+## The skills
+You can use the names below or plain words.
 
 | Step | Skill | What happens |
 |---|---|---|
@@ -38,6 +44,7 @@ You can also ask in plain words, such as "set up my profile" or "find me backend
 | 5 | `pack <id>` | Writes `output/<company>/<role>/pack.md`: cover note, why this role, screening answers from your rules, and the verify list. |
 | 6 | `apply-assist <id>` | Opens the form in a browser, fills the fields it knows, and stops. You attach files, tick boxes and submit. |
 | 7 | `follow-ups` | Lists due follow-ups and drafts short messages. You send them. |
+| Any time | `guide` | Answers questions about the kit and tells you your next step. |
 
 ## Your dashboard
 Run `pnpm dev` and open http://localhost:3000. It works the same whichever AI tool you use, and updates by itself while a search runs.
@@ -47,6 +54,7 @@ Run `pnpm dev` and open http://localhost:3000. It works the same whichever AI to
 - **Jobs**: the headline says what needs you today. Every job is a sheet in the pipeline, and yellow means it is your turn. Open one to see its score, why it fits, the gap, the tailored CV, and any wording to check before you send it.
 - **Outreach**: people you are contacting, the invite to copy, and when each next step is due. You send every message.
 - **Board**, **Table** and **Stats**: drag jobs between stages, filter everything, and see where answers come from.
+- **Help**: the full guide, and what is still missing on your computer.
 
 Just looking? `pnpm demo` starts it with fictional data and leaves yours alone.
 
@@ -79,7 +87,7 @@ The split is deliberate. The language model does judgment: reading postings, wri
 ## Safety principles
 - **You submit.** The kit never clicks Submit, Send or Apply, never ticks consent or terms boxes, never types passwords, national IDs, dates of birth or payment details. A Playwright test against Greenhouse, Lever and Ashby style forms proves the filler never submits.
 - **No invented claims.** CVs and notes are generated only from `data/master.json` and `config/profile.yaml`. Anything new is listed under "Verify before sending", and a claim-checker agent reviews every sentence.
-- **Local first.** Your profile, CV, tracker and generated files stay on your machine. A test asserts they are git-ignored.
+- **Local first.** Your profile, CV, tracker and generated files are saved on your machine, and a test asserts they are git-ignored. The kit has no server. Your AI tool does send what it reads, including your CV, to its provider.
 - **Plays fair.** Official careers pages and public ATS boards only. No login-walled scraping, no CAPTCHA solving, no LinkedIn automation, no bulk auto-apply. A daily application cap lives in your rules.
 - **Respects employers' AI rules.** If a posting says not to use AI for answers, the kit says so and does not write them.
 
@@ -122,7 +130,8 @@ Your master CV: `name`, `title`, `contact` lines, `summary` (plus optional `summ
 Skills call these; you can too.
 
 ```
-pnpm jh doctor                      validate config, master, database and LibreOffice
+pnpm jh doctor                      what is ready, what is missing, how to install it
+pnpm jh guide                       the whole walkthrough
 pnpm jh import-cv <file>            CV text for /setup-profile
 pnpm jh sources                     source groups for /job-search
 pnpm jh scout-brief <group>         the brief one scout reads
@@ -153,9 +162,9 @@ Global options: `--db <path>` (or `JH_DB`), `--config-dir <dir>`, `--master <fil
 
 **Can I change a score?** Not by hand. Fix the inputs (`pnpm jh score <id> --from ...` with the posting's requirements) or your rules (weights, salary bands, years bar), then re-run. That keeps scores comparable.
 
-**Where is my data?** In `config/`, `data/` and `output/` on your machine. They are git-ignored and a test checks that they stay so. Nothing is uploaded anywhere except what you send to employers yourself.
+**Where is my data?** In `config/`, `data/` and `output/` on your machine. They are git-ignored and a test checks that they stay so. The kit itself uploads nothing. Your AI tool sends what it reads, including your CV, to the company behind it, under that company's privacy terms.
 
-**The PDF step says LibreOffice is missing.** Install LibreOffice or point `SOFFICE` at the binary. DOCX rendering, the page count on existing PDFs and everything else keep working.
+**The PDF step says LibreOffice is missing.** Run `pnpm jh doctor` for the install command, or point `SOFFICE` at the binary. DOCX rendering, the page count on existing PDFs and everything else keep working.
 
 **A job site stopped working.** Open a "Job source problem" issue with the board URL and what the scout reported. Sources are pluggable; ATS JSON endpoints are preferred because they change least.
 

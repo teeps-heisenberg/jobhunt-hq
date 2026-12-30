@@ -17,7 +17,6 @@ import {
   formatIssue,
   importCv,
   lintText,
-  Master,
   Pack,
   packFolder,
   packToText,
@@ -36,7 +35,7 @@ import {
   ContactStep,
   INVITE_LIMIT,
 } from '../contacts.js';
-import { ConfigError, loadConfig, loadProfile, loadRules } from '../config.js';
+import { ConfigError, loadConfig } from '../config.js';
 import { openDb, type Tracker } from '../db/client.js';
 import { addContacts, listContacts, setContactStep } from '../db/contacts.js';
 import {
@@ -68,6 +67,7 @@ import {
 import { scoreJob } from '../scoring.js';
 import { standardScreening } from '../screening.js';
 import { scoutBrief, sourceGroups } from '../search.js';
+import { checkSetup, readGuide } from '../setup.js';
 import { csv, table, truncate } from './format.js';
 import { loadCandidateSkills } from './skills.js';
 
@@ -110,7 +110,8 @@ Commands
   import-cv <file>           extract text from a DOCX, PDF or TXT CV into data/imports/
   sources                    source groups for a search, from rules.sources
   scout-brief <group>        write the brief one job-scout receives (--focus, --out)
-  doctor                     validate profile.yaml, rules.yaml and master.json; check DB and LibreOffice
+  doctor                     what is set up, what is missing and how to install it
+  guide                      the whole walkthrough, from install to daily use
 
 Global options
   --db <path>                SQLite file (default: $JH_DB or data/jobhunt.db)
@@ -257,6 +258,7 @@ const COMMANDS: Record<string, Handler> = {
   'export-csv': exportCsv,
   'import-cv': importCvCmd,
   doctor,
+  guide,
   sources,
   'scout-brief': scoutBriefCmd,
 };
@@ -807,56 +809,14 @@ async function importCvCmd(ctx: Ctx): Promise<void> {
 function doctor(ctx: Ctx): void {
   const dir = resolve(ctx.cwd, ctx.values['config-dir'] ?? 'config');
   const masterPath = resolve(ctx.cwd, ctx.values.master ?? 'data/master.json');
-  const checks: Array<{ name: string; ok: boolean; detail: string }> = [];
-
-  const tryCheck = (name: string, fn: () => string) => {
-    try {
-      checks.push({ name, ok: true, detail: fn() });
-    } catch (error) {
-      checks.push({
-        name,
-        ok: false,
-        detail: error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
-
-  tryCheck('config/profile.yaml', () => {
-    const p = loadProfile(join(dir, 'profile.yaml'));
-    return `${p.name}, ${p.yearsExperience} years, ${p.targetTitles.length} target titles`;
-  });
-  tryCheck('config/rules.yaml', () => {
-    const r = loadRules(join(dir, 'rules.yaml'));
-    return `years bar ${r.experience.maxYearsBar}, ${r.style.maxPages} pages, ${Object.keys(r.salary).length} salary bands`;
-  });
-  tryCheck('data/master.json', () => {
-    if (!existsSync(masterPath)) {
-      throw new Error(
-        `${masterPath}: not found. Run the setup-profile skill to draft it from your CV.`,
-      );
-    }
-    const result = Master.safeParse(JSON.parse(readFileSync(masterPath, 'utf8')));
-    if (!result.success) {
-      const issues = result.error.issues
-        .map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`)
-        .join('\n');
-      throw new Error(`${masterPath}: invalid.\n${issues}`);
-    }
-    const m = result.data;
-    return `${m.name}, ${m.experience.length} positions, ${m.projects.length} projects, ${m.skills.length} skill groups`;
-  });
-  tryCheck('database', () => {
-    const t = ctx.tracker();
-    return `${t.path} (${getStats(t.db, ctx.today).total} jobs)`;
-  });
-  tryCheck('LibreOffice', () => {
-    const soffice = findSoffice();
-    if (!soffice) {
-      throw new Error(
-        'soffice not found: install LibreOffice or set SOFFICE. PDF rendering will fail until then.',
-      );
-    }
-    return soffice;
+  const checks = checkSetup({
+    configDir: dir,
+    masterPath,
+    env: ctx.io.env ?? process.env,
+    database: () => {
+      const t = ctx.tracker();
+      return `${t.path} (${getStats(t.db, ctx.today).total} jobs)`;
+    },
   });
 
   if (ctx.values.json) {
@@ -864,15 +824,15 @@ function doctor(ctx: Ctx): void {
   } else {
     for (const c of checks) {
       const [first, ...rest] = c.detail.split('\n');
-      ctx.io.out(`${c.ok ? 'ok  ' : 'FAIL'} ${c.name.padEnd(20)} ${first ?? ''}`);
+      const label = c.ok ? 'ok  ' : c.optional ? 'opt ' : c.missing ? 'todo' : 'FAIL';
+      ctx.io.out(`${label} ${c.name.padEnd(20)} ${first ?? ''}`);
       for (const line of rest) ctx.io.out(`     ${line}`);
+      if (c.install) ctx.io.out(`     ${''.padEnd(20)} Install: ${c.install}`);
     }
   }
-  const failed = checks.filter((c) => !c.ok && c.name !== 'LibreOffice');
+  const failed = checks.filter((c) => !c.ok && !c.optional);
   if (failed.length && !ctx.values.json) {
-    const setupMissing = failed.some(
-      (c) => c.name.startsWith('config/') || c.name === 'data/master.json',
-    );
+    const setupMissing = failed.some((c) => c.missing);
     ctx.io.out('');
     ctx.io.out(
       setupMissing
@@ -880,10 +840,18 @@ function doctor(ctx: Ctx): void {
         : 'Next: fix the fields listed above, then run pnpm jh doctor again.',
     );
     ctx.io.out('Just looking? pnpm demo starts the dashboard on fictional example data.');
+  } else if (!ctx.values.json) {
+    ctx.io.out('');
+    ctx.io.out('Ready. Ask your AI tool to find jobs, or run pnpm dev to open your dashboard.');
   }
-  if (failed.length) {
-    throw new CliError(`${failed.length} check${failed.length === 1 ? '' : 's'} failed`, 1);
-  }
+  if (!ctx.values.json) ctx.io.out('Every step, with examples: pnpm jh guide');
+  // Not set up yet is a normal first run, not an error.
+  const broken = failed.filter((c) => !c.missing).length;
+  if (broken) throw new CliError(`${broken} thing${broken === 1 ? '' : 's'} to fix`, 1);
+}
+
+function guide(ctx: Ctx): void {
+  ctx.io.out(readGuide());
 }
 
 // ---------------------------------------------------------------------------
