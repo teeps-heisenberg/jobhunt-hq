@@ -1,0 +1,26 @@
+[
+  {
+    "name": "Priya Example",
+    "title": "Engineering Manager",
+    "company": "Acme Health",
+    "linkedin": "https://www.linkedin.com/in/example-priya",
+    "why": "Leads the team hiring for the Full Stack Engineer role.",
+    "verify": "Still on the scheduling team?",
+    "invite": "Hi Priya, I applied for the Full Stack Engineer role at Acme Health. I built scheduling software for clinics and would like to follow your team's work."
+  },
+  {
+    "name": "Tom Placeholder",
+    "title": "Head of AI",
+    "company": "Globex Robotics",
+    "linkedin": "https://www.linkedin.com/in/example-tom",
+    "why": "Named on the careers page for the AI Engineer role.",
+    "invite": "Hi Tom, your AI Engineer role overlaps with my document extraction work in FastAPI. Happy to connect and hear what the team is building."
+  },
+  {
+    "name": "Maria Sample",
+    "title": "Technical Recruiter",
+    "company": "Initech",
+    "why": "Recruiter listed on the Forward Deployed Engineer posting.",
+    "invite": "Hi Maria, I am interested in the Forward Deployed Engineer role in London and would like to connect."
+  }
+]

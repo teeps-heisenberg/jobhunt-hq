@@ -29,8 +29,16 @@ import {
 } from '@jobhunt-hq/resume';
 
 import { buildApplyPlan } from '../apply.js';
+import {
+  CONTACT_STEP_LABEL,
+  ContactInput,
+  contactProgress,
+  ContactStep,
+  INVITE_LIMIT,
+} from '../contacts.js';
 import { ConfigError, loadConfig, loadProfile, loadRules } from '../config.js';
 import { openDb, type Tracker } from '../db/client.js';
+import { addContacts, listContacts, setContactStep } from '../db/contacts.js';
 import {
   addArtifact,
   addEvent,
@@ -93,10 +101,14 @@ Commands
   followups                  follow-ups due today (--days N for the coming days, --json)
   followup-sent <id>         record a sent follow-up and set the next date (--follow-up, --note,
                              --channel)
+  add-contacts <file.json>   add people to contact by hand; skips anyone already listed
+  contacts                   outreach list with each next step (--due, --json)
+  contact-step <id> <step>   record a step you did today: invited, accepted, firstMessage,
+                             followUp1, followUp2 or replied (--undo)
   stats                      funnel and follow-ups due
   export-csv [file]          export every job as CSV (stdout when no file)
   import-cv <file>           extract text from a DOCX, PDF or TXT CV into data/imports/
-  sources                    source groups for /search, from rules.sources
+  sources                    source groups for a search, from rules.sources
   scout-brief <group>        write the brief one job-scout receives (--focus, --out)
   doctor                     validate profile.yaml, rules.yaml and master.json; check DB and LibreOffice
 
@@ -142,6 +154,7 @@ const GLOBAL_OPTIONS = {
   'no-pdf': { type: 'boolean', default: false },
   days: { type: 'string' },
   channel: { type: 'string' },
+  undo: { type: 'boolean', default: false },
 } as const;
 
 class CliError extends Error {
@@ -237,6 +250,9 @@ const COMMANDS: Record<string, Handler> = {
   'apply-plan': applyPlan,
   followups,
   'followup-sent': followupSent,
+  'add-contacts': addContactsCmd,
+  contacts,
+  'contact-step': contactStep,
   stats,
   'export-csv': exportCsv,
   'import-cv': importCvCmd,
@@ -815,7 +831,9 @@ function doctor(ctx: Ctx): void {
   });
   tryCheck('data/master.json', () => {
     if (!existsSync(masterPath)) {
-      throw new Error(`${masterPath}: not found. Run /setup to draft it from your CV.`);
+      throw new Error(
+        `${masterPath}: not found. Run the setup-profile skill to draft it from your CV.`,
+      );
     }
     const result = Master.safeParse(JSON.parse(readFileSync(masterPath, 'utf8')));
     if (!result.success) {
@@ -858,7 +876,7 @@ function doctor(ctx: Ctx): void {
     ctx.io.out('');
     ctx.io.out(
       setupMissing
-        ? 'Next: open Claude Code in this folder and run /setup. It imports your CV and writes these files.'
+        ? 'Next: open this folder in Claude Code, Codex or Cursor and ask: set up my profile. It imports your CV and writes these files.'
         : 'Next: fix the fields listed above, then run pnpm jh doctor again.',
     );
     ctx.io.out('Just looking? pnpm demo starts the dashboard on fictional example data.');
@@ -938,7 +956,10 @@ async function tailor(ctx: Ctx): Promise<void> {
   const { rules } = loadRulesAndProfile(ctx);
   const masterPath = resolve(ctx.cwd, ctx.values.master ?? 'data/master.json');
   if (!existsSync(masterPath)) {
-    throw new CliError(`${masterPath}: not found. Run /setup to draft it from your CV.`, 1);
+    throw new CliError(
+      `${masterPath}: not found. Run the setup-profile skill to draft it from your CV.`,
+      1,
+    );
   }
   const master = JSON.parse(readFileSync(masterPath, 'utf8')) as unknown;
 
@@ -1372,4 +1393,93 @@ function followupSent(ctx: Ctx): void {
     return;
   }
   ctx.io.out(`${updated.id}: follow-up recorded, next on ${next}`);
+}
+
+// ---------------------------------------------------------------------------
+// add-contacts, contacts, contact-step
+// ---------------------------------------------------------------------------
+
+function addContactsCmd(ctx: Ctx): void {
+  const [file] = ctx.positionals;
+  if (!file) throw new CliError('Usage: jh add-contacts <file.json>', 2);
+  const path = resolve(ctx.cwd, file);
+  if (!existsSync(path)) throw new CliError(`File not found: ${path}`, 2);
+  let data: unknown;
+  try {
+    data = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (error) {
+    throw new CliError(`${path}: invalid JSON (${(error as Error).message})`, 2);
+  }
+  const parsed = z.array(ContactInput).safeParse(data);
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((i) => `  - ${i.path.join('.') || '(root)'}: ${i.message}`)
+      .join('\n');
+    throw new CliError(`${path}: rows do not match the contact format.\n${issues}`, 2);
+  }
+  const result = addContacts(ctx.tracker().db, parsed.data, nowIso(ctx.today));
+  if (ctx.values.json) {
+    ctx.io.out(JSON.stringify(result, null, 2));
+    return;
+  }
+  ctx.io.out(`Added ${result.added.length} contacts (${result.duplicates.length} already listed)`);
+  for (const c of result.added) {
+    ctx.io.out(`  ${c.id}`);
+    if (c.invite.length > INVITE_LIMIT) {
+      ctx.io.err(
+        `warning: the invite for ${c.name} is ${c.invite.length}/${INVITE_LIMIT} characters`,
+      );
+    }
+  }
+}
+
+function contacts(ctx: Ctx): void {
+  const rows = listContacts(ctx.tracker().db)
+    .map((c) => ({ ...c, ...contactProgress(c, ctx.today) }))
+    .filter((c) => !ctx.values.due || c.state === 'due');
+  if (ctx.values.json) {
+    ctx.io.out(JSON.stringify(rows, null, 2));
+    return;
+  }
+  if (rows.length === 0) {
+    ctx.io.out(ctx.values.due ? 'No outreach steps due today.' : 'No contacts yet.');
+    return;
+  }
+  ctx.io.out(
+    table(
+      ['id', 'name', 'company', 'state', 'next step', 'due'],
+      rows.map((c) => [
+        c.id,
+        truncate(c.name, 24),
+        truncate(c.company, 22),
+        c.state,
+        c.next ? CONTACT_STEP_LABEL[c.next] : '',
+        c.dueOn ?? '',
+      ]),
+    ),
+  );
+}
+
+function contactStep(ctx: Ctx): void {
+  const [id, stepArg] = ctx.positionals;
+  const step = ContactStep.safeParse(stepArg);
+  if (!id || !step.success) {
+    throw new CliError(
+      `Usage: jh contact-step <id> <step> [--undo]. Steps: ${ContactStep.options.join(', ')}`,
+      2,
+    );
+  }
+  const { db } = ctx.tracker();
+  const contact = setContactStep(db, id, step.data, ctx.values.undo ? null : ctx.today);
+  const progress = contactProgress(contact, ctx.today);
+  if (ctx.values.json) {
+    ctx.io.out(JSON.stringify({ ...contact, ...progress }, null, 2));
+    return;
+  }
+  const next = progress.next
+    ? `next: ${CONTACT_STEP_LABEL[progress.next]}${progress.dueOn ? ` on ${progress.dueOn}` : ''}`
+    : 'sequence closed';
+  ctx.io.out(
+    `${contact.id}: ${CONTACT_STEP_LABEL[step.data]} ${ctx.values.undo ? 'undone' : 'recorded'}, ${next}`,
+  );
 }

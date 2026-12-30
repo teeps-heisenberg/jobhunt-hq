@@ -462,7 +462,9 @@ describe('show, import-cv, doctor', () => {
     expect(failed).toMatch(/^FAIL config\/profile\.yaml\s+.*profile\.yaml: not found/m);
     expect(failed).toMatch(/^FAIL data\/master\.json\s+.*invalid\.\n {5} {2}- title: /m);
     expect(err.at(-1)).toBe('3 checks failed');
-    expect(failed).toContain('Next: open Claude Code in this folder and run /setup.');
+    expect(failed).toContain(
+      'Next: open this folder in Claude Code, Codex or Cursor and ask: set up my profile.',
+    );
     expect(failed).toContain('pnpm demo starts the dashboard');
 
     out = [];
@@ -783,5 +785,39 @@ describe('followups', () => {
     });
     expect(await jh('followup-sent', 'acme-full-stack-engineer-eu', '--follow-up', 'soon')).toBe(2);
     expect(await jh('followup-sent', 'missing')).toBe(1);
+  });
+});
+
+describe('outreach contacts', () => {
+  const person = { name: 'Jo Park', title: 'EM', company: 'Acme', invite: 'x'.repeat(210) };
+
+  it('adds, lists and steps through a contact', async () => {
+    writeFileSync(join(cwd, 'c.json'), JSON.stringify([person]));
+    expect(await jh('add-contacts', 'c.json')).toBe(0);
+    expect(out[0]).toBe('Added 1 contacts (0 already listed)');
+    expect(err[0]).toContain('210/200');
+
+    out = [];
+    await jh('contacts', '--due');
+    expect(out[0]).toMatch(/jo-park-acme\s+Jo Park\s+Acme\s+due\s+Invited\s+2026-10-22/);
+
+    out = [];
+    expect(await jh('contact-step', 'jo-park-acme', 'invited')).toBe(0);
+    expect(out[0]).toBe('jo-park-acme: Invited recorded, next: Accepted');
+    out = [];
+    await jh('contacts', '--due');
+    expect(out[0]).toBe('No outreach steps due today.');
+    out = [];
+    await jh('contact-step', 'jo-park-acme', 'invited', '--undo');
+    expect(out[0]).toContain('Invited undone, next: Invited on 2026-10-22');
+  });
+
+  it('reports bad input', async () => {
+    writeFileSync(join(cwd, 'bad.json'), JSON.stringify([{ name: 'Jo' }]));
+    expect(await jh('add-contacts', 'bad.json')).toBe(2);
+    expect(err.at(-1)).toMatch(/0\.company/);
+    expect(await jh('add-contacts')).toBe(2);
+    expect(await jh('contact-step', 'x', 'waved')).toBe(2);
+    expect(await jh('contact-step', 'nobody', 'invited')).toBe(1);
   });
 });
