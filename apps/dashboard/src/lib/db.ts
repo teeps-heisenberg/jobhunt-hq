@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 
-import { openDb, type Tracker } from '@jobhunt-hq/core';
+import { type DailyState, openDb, readDailyState, type Tracker } from '@jobhunt-hq/core';
 
 declare global {
   var __jobhuntTracker: Tracker | undefined;
@@ -29,4 +29,11 @@ export function dbPath(): string {
 export function getTracker(): Tracker {
   globalThis.__jobhuntTracker ??= openDb({ path: dbPath() });
   return globalThis.__jobhuntTracker;
+}
+
+/** The daily search belongs to the user's own tracker, so the demo and other files have none. */
+export const hasDaily = () => !process.env['JH_DB'];
+
+export function getDailyState(): DailyState | undefined {
+  return hasDaily() ? readDailyState(repoRoot()) : undefined;
 }

@@ -2,7 +2,8 @@
  * `pnpm jh <command>`: the deterministic side of JobHunt HQ.
  * `run()` is pure with respect to process state so tests can drive it with a temp database.
  */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
@@ -17,12 +18,15 @@ import {
   formatIssue,
   importCv,
   lintText,
+  Master,
+  type NewClaim,
   Pack,
   packFolder,
   packToText,
   type PageCheck,
   renderPackMarkdown,
   resumeToText,
+  type VariantSpec,
   writeCoverLetterDocx,
   writeDocx,
 } from '@jobhunt-hq/resume';
@@ -36,6 +40,24 @@ import {
   INVITE_LIMIT,
 } from '../contacts.js';
 import { ConfigError, loadConfig } from '../config.js';
+import {
+  askTool,
+  DAILY_TOOLS,
+  type DailyState,
+  type DailyTool,
+  dailyPrompt,
+  findCommand,
+  lastRunFailed,
+  parseReply,
+  parseTool,
+  pathOf,
+  readDailyState,
+  type RunSystem,
+  schedule,
+  TOOLS,
+  unschedule,
+  writeDailyState,
+} from '../daily.js';
 import { openDb, type Tracker } from '../db/client.js';
 import { addContacts, listContacts, setContactStep } from '../db/contacts.js';
 import {
@@ -57,6 +79,17 @@ import {
 } from '../db/repo.js';
 import { dedupeJobs, makeJobId } from '../dedupe.js';
 import {
+  applyCheck,
+  checkPrompt,
+  fitPages,
+  isGone,
+  parseDraft,
+  parsePosting,
+  postingPrompt,
+  variants,
+  writePrompt,
+} from '../prepare.js';
+import {
   IsoDate,
   JOB_STATUSES,
   type Job,
@@ -64,10 +97,10 @@ import {
   type JobStatus,
   ScoutOutput,
 } from '../schema.js';
-import { scoreJob } from '../scoring.js';
+import { findBlockers, scoreJob } from '../scoring.js';
 import { standardScreening } from '../screening.js';
 import { scoutBrief, sourceGroups } from '../search.js';
-import { checkSetup, readGuide } from '../setup.js';
+import { checkSetup, DAILY_CHECK, readGuide } from '../setup.js';
 import { csv, table, truncate } from './format.js';
 import { loadCandidateSkills } from './skills.js';
 
@@ -77,6 +110,10 @@ export interface Io {
   env?: Record<string, string | undefined>;
   cwd?: string;
   today?: string;
+  /** Runs the computer's scheduler commands; tests replace it. */
+  system?: RunSystem;
+  /** Opens job postings to see whether they are gone; tests replace it. */
+  fetch?: typeof fetch;
 }
 
 export const USAGE = `jh: JobHunt HQ CLI
@@ -110,6 +147,11 @@ Commands
   import-cv <file>           extract text from a DOCX, PDF or TXT CV into data/imports/
   sources                    source groups for a search, from rules.sources
   scout-brief <group>        write the brief one job-scout receives (--focus, --out)
+  daily-search               is the daily search on, and how the last one went
+  daily-search on            every day by itself: find new jobs and prepare a CV and cover
+                             note for the best ones (--at 08:00, --tool ${DAILY_TOOLS.join('|')})
+  daily-search run           do that now (--tool, --no-pdf)
+  daily-search off           stop the daily search
   doctor                     what is set up, what is missing and how to install it
   guide                      the whole walkthrough, from install to daily use
 
@@ -156,6 +198,8 @@ const GLOBAL_OPTIONS = {
   days: { type: 'string' },
   channel: { type: 'string' },
   undo: { type: 'boolean', default: false },
+  at: { type: 'string' },
+  tool: { type: 'string' },
 } as const;
 
 class CliError extends Error {
@@ -261,6 +305,7 @@ const COMMANDS: Record<string, Handler> = {
   guide,
   sources,
   'scout-brief': scoutBriefCmd,
+  'daily-search': dailySearch,
 };
 
 // ---------------------------------------------------------------------------
@@ -813,6 +858,7 @@ function doctor(ctx: Ctx): void {
     configDir: dir,
     masterPath,
     env: ctx.io.env ?? process.env,
+    daily: () => readDailyState(ctx.cwd),
     database: () => {
       const t = ctx.tracker();
       return `${t.path} (${getStats(t.db, ctx.today).total} jobs)`;
@@ -827,7 +873,10 @@ function doctor(ctx: Ctx): void {
       const label = c.ok ? 'ok  ' : c.optional ? 'opt ' : c.missing ? 'todo' : 'FAIL';
       ctx.io.out(`${label} ${c.name.padEnd(20)} ${first ?? ''}`);
       for (const line of rest) ctx.io.out(`     ${line}`);
-      if (c.install) ctx.io.out(`     ${''.padEnd(20)} Install: ${c.install}`);
+      if (c.install) {
+        const label = c.name === DAILY_CHECK ? 'Turn on' : 'Install';
+        ctx.io.out(`     ${''.padEnd(20)} ${label}: ${c.install}`);
+      }
     }
   }
   const failed = checks.filter((c) => !c.ok && !c.optional);
@@ -910,6 +959,428 @@ function scoutBriefCmd(ctx: Ctx): void {
 }
 
 // ---------------------------------------------------------------------------
+// daily-search
+// ---------------------------------------------------------------------------
+
+const GROUP_TIMEOUT_MS = 25 * 60_000;
+/** Source groups searched at the same time: each one is a whole AI tool in memory. */
+const GROUPS_AT_ONCE = 2;
+
+async function dailySearch(ctx: Ctx): Promise<void> {
+  const [action = 'status'] = ctx.positionals;
+  if (action === 'on') dailyOn(ctx);
+  else if (action === 'off') dailyOff(ctx);
+  else if (action === 'run') await dailyRun(ctx);
+  else if (action === 'status') dailyStatus(ctx);
+  else throw new CliError('Usage: jh daily-search [on|off|run] [--at HH:MM] [--tool name]', 2);
+}
+
+type ToolChoice = Pick<DailyState, 'tool' | 'command' | 'path'>;
+
+function pickTool(ctx: Ctx): ToolChoice {
+  const saved = readDailyState(ctx.cwd);
+  const path = pathOf(ctx.io.env ?? process.env);
+  const asked = ctx.values.tool;
+  const wanted = asked === undefined ? saved?.tool : parseTool(asked);
+  if (asked !== undefined && !wanted) {
+    throw new CliError(`Unknown --tool "${asked}". Use one of: ${DAILY_TOOLS.join(', ')}`, 2);
+  }
+  if (wanted) {
+    if (saved?.tool === wanted && existsSync(saved.command)) {
+      return { tool: wanted, command: saved.command, path: saved.path };
+    }
+    const command = findCommand(wanted, path);
+    if (command) return { tool: wanted, command, path };
+    const { label, install } = TOOLS[wanted];
+    throw new CliError(
+      `The daily search needs the \`${wanted}\` command of ${label}, which is not installed. The desktop app or editor alone is not enough.\nInstall it and sign in once: ${install}`,
+    );
+  }
+
+  const found = DAILY_TOOLS.flatMap((tool): Array<{ tool: DailyTool; command: string }> => {
+    const command = findCommand(tool, path);
+    return command ? [{ tool, command }] : [];
+  });
+  if (found.length === 1) return { ...found[0]!, path };
+  if (found.length > 1) {
+    const choices = found.map(({ tool }) => `--tool ${tool} (${TOOLS[tool].label})`).join(' or ');
+    throw new CliError(`Several AI tools are installed. Choose one: ${choices}`, 2);
+  }
+  throw new CliError(
+    `The daily search needs the terminal command of one AI tool. Install one and sign in once:\n${DAILY_TOOLS.map((tool) => `  ${tool.padEnd(7)} ${TOOLS[tool].label}: ${TOOLS[tool].install}`).join('\n')}`,
+  );
+}
+
+function dailyOn(ctx: Ctx): void {
+  const saved = readDailyState(ctx.cwd);
+  const at = ctx.values.at ?? saved?.at ?? '08:00';
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(at)) {
+    throw new CliError('--at must be a time such as 08:00 or 18:30', 2);
+  }
+  const { dailyCvs } = loadRulesAndProfile(ctx).rules;
+  const tool = pickTool(ctx);
+  try {
+    schedule(at, { root: ctx.cwd, system: ctx.io.system });
+  } catch (error) {
+    throw new CliError(`Could not add the daily search: ${message(error)}`);
+  }
+  writeDailyState(ctx.cwd, {
+    ...tool,
+    at,
+    tries: saved?.tries ?? {},
+    ...(saved?.lastRun ? { lastRun: saved.lastRun } : {}),
+  });
+  ctx.io.out(`Daily search is on: every day at ${at}, with ${TOOLS[tool.tool].label}.`);
+  ctx.io.out(
+    dailyCvs
+      ? `It finds and scores new jobs, then prepares a CV and cover note for up to ${dailyCvs} of the best.`
+      : 'It finds and scores new jobs. It prepares no CVs, because dailyCvs is 0 in config/rules.yaml.',
+  );
+  ctx.io.out('It never applies. You check everything and apply yourself.');
+  ctx.io.out('The computer has to be on. Each run uses some of your AI plan.');
+  ctx.io.out('');
+  ctx.io.out('Check that it works now: pnpm jh daily-search run');
+  ctx.io.out('Turn it off:             pnpm jh daily-search off');
+}
+
+function dailyOff(ctx: Ctx): void {
+  try {
+    unschedule({ root: ctx.cwd, system: ctx.io.system });
+  } catch (error) {
+    throw new CliError(`Could not remove the daily search: ${message(error)}`);
+  }
+  const saved = readDailyState(ctx.cwd);
+  if (saved) writeDailyState(ctx.cwd, { ...saved, at: null });
+  ctx.io.out('Daily search is off. Your jobs are still here.');
+}
+
+function dailyStatus(ctx: Ctx): void {
+  const state = readDailyState(ctx.cwd);
+  if (ctx.values.json) {
+    const { at = null, tool = null, lastRun = null } = state ?? {};
+    ctx.io.out(JSON.stringify({ at, tool, lastRun }, null, 2));
+    return;
+  }
+  ctx.io.out(
+    state?.at
+      ? `Daily search is on: every day at ${state.at}, with ${TOOLS[state.tool].label}.`
+      : 'Daily search is off. Turn it on: pnpm jh daily-search on',
+  );
+  if (state?.lastRun) {
+    const { at, groups } = state.lastRun;
+    const when = new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+    ctx.io.out(`Last search: ${when}`);
+    reportRun(ctx, state.lastRun);
+    for (const g of groups) if (g.error) ctx.io.out(`  Not searched: ${g.label}: ${g.error}`);
+  } else if (state?.at) {
+    ctx.io.out('It has not run yet. Try it now: pnpm jh daily-search run');
+  }
+}
+
+type LastRun = NonNullable<DailyState['lastRun']>;
+
+function reportRun(ctx: Ctx, run: LastRun): void {
+  ctx.io.out(`  New jobs: ${run.new}`);
+  ctx.io.out(`  CV and cover note ready: ${run.prepared.join(', ') || 'none'}`);
+  for (const { id, reason } of run.notPrepared) ctx.io.out(`  No CV for ${id}: ${reason}`);
+  if (run.stopped) ctx.io.out(`  Stopped preparing CVs: ${run.stopped}`);
+  if (run.closed.length) {
+    ctx.io.out(`  Posting closed, moved to Skipped: ${run.closed.join(', ')}`);
+  }
+}
+
+async function dailyRun(ctx: Ctx): Promise<void> {
+  const env = ctx.io.env ?? process.env;
+  const { profile, rules } = loadRulesAndProfile(ctx);
+  const tool = pickTool(ctx);
+  const closed = await skipClosed(ctx);
+  const tracked = listJobKeys(ctx.tracker().db);
+  const queue = sourceGroups(rules).filter((group) => group.enabled);
+  if (!queue.length) throw new CliError('Every source is turned off in config/rules.yaml.');
+  ctx.io.out(
+    `Searching ${queue.length} source group${queue.length === 1 ? '' : 's'} with ${TOOLS[tool.tool].label}. This can take several minutes.`,
+  );
+
+  const merged: ScoutOutput = { jobs: [], rejected: [] };
+  const groups: LastRun['groups'] = [];
+  const worker = async () => {
+    for (let group = queue.shift(); group; group = queue.shift()) {
+      const { key, label } = group;
+      try {
+        const brief = scoutBrief({ group, profile, rules, tracked, today: ctx.today });
+        const prompt = dailyPrompt(brief);
+        const reply = await askTool({
+          ...tool,
+          prompt,
+          web: true,
+          env,
+          timeoutMs: GROUP_TIMEOUT_MS,
+        });
+        const found = parseReply(reply, key);
+        merged.jobs.push(...found.jobs);
+        merged.rejected.push(...found.rejected);
+        groups.push({ label });
+        ctx.io.out(`  ${label}: ${found.jobs.length} found`);
+      } catch (error) {
+        groups.push({ label, error: message(error) });
+        ctx.io.err(`  ${label}: not searched: ${message(error)}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: GROUPS_AT_ONCE }, worker));
+
+  let added = 0;
+  if (groups.some((group) => !group.error)) {
+    const file = join('data', 'scout', 'daily.result.json');
+    mkdirSync(dirname(resolve(ctx.cwd, file)), { recursive: true });
+    writeFileSync(resolve(ctx.cwd, file), JSON.stringify(merged, null, 2), 'utf8');
+    const before = new Set(listJobKeys(ctx.tracker().db).map((job) => job.id));
+    addJobs({ ...ctx, positionals: [file] });
+    added = listJobs(ctx.tracker().db).filter(
+      (job) => !before.has(job.id) && job.status !== 'Skipped',
+    ).length;
+  }
+
+  const searched = groups.some((group) => !group.error);
+  const tries = { ...readDailyState(ctx.cwd)?.tries };
+  const result = searched
+    ? await prepareBest(ctx, tool, tries)
+    : { closed: [], prepared: [], notPrepared: [] };
+
+  // Read again: the user may have turned it on or off while this ran.
+  const at = readDailyState(ctx.cwd)?.at ?? null;
+  const lastRun: LastRun = {
+    at: new Date().toISOString(),
+    new: added,
+    groups,
+    ...result,
+    closed: [...closed, ...result.closed],
+  };
+  const state: DailyState = {
+    tool: tool.tool,
+    command: tool.command,
+    path: tool.path,
+    at,
+    lastRun,
+    tries,
+  };
+  writeDailyState(ctx.cwd, state);
+  if (lastRunFailed(state)) throw new CliError('No source could be searched.');
+  ctx.io.out('');
+  ctx.io.out('Done.');
+  reportRun(ctx, lastRun);
+  const due = getStats(ctx.tracker().db, ctx.today).followUpsDue;
+  if (due) ctx.io.out(`  Follow-ups due: ${due}. See them with: pnpm jh followups`);
+  ctx.io.out('See everything on your dashboard: pnpm dev');
+}
+
+/** Moves New and Shortlisted jobs whose posting is gone to Skipped, and returns their ids. */
+async function skipClosed(ctx: Ctx): Promise<string[]> {
+  const { db } = ctx.tracker();
+  const queue = listJobs(db, { status: ['New', 'Shortlisted'], limit: 300 });
+  const closed: string[] = [];
+  const worker = async () => {
+    for (let job = queue.shift(); job; job = queue.shift()) {
+      if (await isGone(job.url, ctx.io.fetch))
+        closed.push(markSkipped(ctx, job.id, 'Posting closed'));
+    }
+  };
+  await Promise.all(Array.from({ length: 8 }, worker));
+  if (closed.length) ctx.io.out(`Moved to Skipped, posting closed: ${closed.join(', ')}`);
+  return closed;
+}
+
+function markSkipped(ctx: Ctx, id: string, note: string): string {
+  setStatus(ctx.tracker().db, id, 'Skipped', { note }, nowIso(ctx.today));
+  addNote(ctx.tracker().db, id, note, nowIso(ctx.today));
+  return id;
+}
+
+const PREPARE_TIMEOUT_MS = 12 * 60_000;
+/** Failed attempts before a job is left for the user. */
+const MAX_TRIES = 2;
+
+/**
+ * Prepares a CV and cover note for the best Shortlisted jobs without one, new or not, so jobs
+ * missed by an earlier run get their turn. Updates `tries`.
+ */
+async function prepareBest(
+  ctx: Ctx,
+  tool: ToolChoice,
+  tries: Record<string, number>,
+): Promise<Pick<LastRun, 'closed' | 'prepared' | 'notPrepared' | 'stopped'>> {
+  const result: Pick<LastRun, 'closed' | 'prepared' | 'notPrepared' | 'stopped'> = {
+    closed: [],
+    prepared: [],
+    notPrepared: [],
+  };
+  const { rules } = loadRulesAndProfile(ctx);
+  if (!rules.dailyCvs) return result;
+
+  let master: Master;
+  try {
+    master = Master.parse(loadMaster(ctx));
+  } catch (error) {
+    const reason = error instanceof CliError ? error.message : 'data/master.json is not valid';
+    ctx.io.err(`No CVs prepared: ${reason}`);
+    return { ...result, stopped: reason };
+  }
+
+  // Jobs with the same company and role share a folder: never write over files that are there.
+  const { db } = ctx.tracker();
+  const folders = new Set<string>();
+  const queue = listJobs(db, { status: 'Shortlisted' }).filter((job) => {
+    const folder = jobFolder(ctx, job);
+    const used =
+      folders.has(folder) ||
+      ['cv.docx', 'cover.docx', 'pack.md'].some((file) => existsSync(join(folder, file)));
+    if (used || (tries[job.id] ?? 0) >= MAX_TRIES || listArtifacts(db, job.id).length) return false;
+    folders.add(folder);
+    return true;
+  });
+  if (!queue.length) return result;
+  ctx.io.out('');
+  ctx.io.out(`Preparing a CV and cover note for up to ${rules.dailyCvs} of the best jobs.`);
+
+  let slots = rules.dailyCvs;
+  // Reading a posting costs a call even when it turns out to be closed.
+  let reads = rules.dailyCvs * 3;
+  const worker = async () => {
+    while (slots > 0 && reads > 0 && queue.length && !result.stopped) {
+      const job = queue.shift()!;
+      slots -= 1;
+      reads -= 1;
+      const name = `  ${job.company}, ${job.role}`;
+      try {
+        const outcome = await prepareJob(ctx, tool, job, master);
+        if (outcome.done) {
+          result.prepared.push(job.id);
+          delete tries[job.id];
+          ctx.io.out(`${name}: CV and cover note ready`);
+          continue;
+        }
+        // Nothing was written for this one, so the next job gets its place.
+        slots += 1;
+        if (outcome.closed) result.closed.push(job.id);
+        else result.notPrepared.push({ id: job.id, reason: outcome.reason });
+        if (!outcome.closed) tries[job.id] = MAX_TRIES;
+        ctx.io.out(`${name}: ${outcome.reason}`);
+      } catch (error) {
+        const reason = message(error);
+        if (error instanceof ToolError) {
+          // Signed out, no internet or a usage limit: the next job would fail the same way.
+          result.stopped ??= reason;
+          ctx.io.err(`${name}: stopped: ${reason}`);
+        } else {
+          tries[job.id] = (tries[job.id] ?? 0) + 1;
+          result.notPrepared.push({ id: job.id, reason });
+          ctx.io.err(`${name}: not prepared: ${reason}`);
+        }
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: GROUPS_AT_ONCE }, worker));
+  return result;
+}
+
+/** The AI tool itself failed, as opposed to an answer that cannot be used. */
+class ToolError extends Error {}
+
+type Outcome = { done: true } | { done: false; closed: boolean; reason: string };
+
+async function prepareJob(ctx: Ctx, tool: ToolChoice, job: Job, master: Master): Promise<Outcome> {
+  const { profile, rules } = loadRulesAndProfile(ctx);
+  const ask = async (prompt: string, web: boolean) => {
+    const env = ctx.io.env ?? process.env;
+    try {
+      return await askTool({ ...tool, prompt, web, env, timeoutMs: PREPARE_TIMEOUT_MS });
+    } catch (error) {
+      throw new ToolError(message(error));
+    }
+  };
+
+  const posting = parsePosting(await ask(postingPrompt(job), true));
+  if (posting.state === 'closed') {
+    markSkipped(ctx, job.id, 'Posting closed');
+    return { done: false, closed: true, reason: 'posting closed, moved to Skipped' };
+  }
+  if (posting.state === 'unreadable') throw new Error('the posting could not be read');
+  if (posting.forbidsAi) {
+    const reason = 'the posting does not allow AI-written applications, so write this one yourself';
+    addNote(ctx.tracker().db, job.id, `Daily search: ${reason}.`, nowIso(ctx.today));
+    return { done: false, closed: false, reason };
+  }
+  const { minYears, keyRequirements } = posting;
+  const visaNote = posting.visaNote ?? job.visaNote;
+  const blockers = findBlockers({
+    job: {
+      company: job.company,
+      role: job.role,
+      location: job.location,
+      ...(job.region !== null ? { region: job.region } : {}),
+      remote: job.remote,
+      visaNote,
+      keyRequirements,
+      ...(minYears != null ? { minYears } : {}),
+    },
+    profile,
+    rules,
+    candidateSkills: [],
+  });
+  if (blockers.length) {
+    const reason = `ruled out by the full posting: ${blockers.join('; ')}`;
+    markSkipped(ctx, job.id, reason);
+    return { done: false, closed: false, reason };
+  }
+
+  const input = { job, posting, master, profile, rules };
+  const written = parseDraft(await ask(writePrompt(input), false), master, rules);
+  const { draft, verify } = applyCheck(
+    written,
+    await ask(checkPrompt(written, input), false),
+    master,
+  );
+
+  // Trying lengths in a temporary folder keeps half-made files out of output/.
+  const specs = variants(draft, master);
+  const trial = mkdtempSync(join(tmpdir(), 'jobhunt-cv-'));
+  let spec: VariantSpec;
+  try {
+    spec = await fitPages(specs, rules.style.maxPages, async (candidate) => {
+      const { pages } = await renderCv(ctx, trial, candidate);
+      return pages?.pages ?? 0;
+    });
+  } finally {
+    rmSync(trial, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+
+  const save = (kind: string, data: unknown) => {
+    const path = resolve(ctx.cwd, 'data', 'scout', `${job.id}.${kind}.json`);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, JSON.stringify(data, null, 2), 'utf8');
+  };
+  const cv = await writeCv(ctx, job, spec);
+  const notes = [
+    'The daily search made this CV and cover note without you. Read both before you use them.',
+    ...posting.applyNotes,
+    ...(cv.pages && !cv.pages.ok ? [`CV length: ${cv.pages.message}`] : []),
+    ...cv.lint.slice(0, 3).map((issue) => `CV style: ${issue}`),
+  ];
+  const pack = PackInput.parse({
+    coverNote: draft.coverNote,
+    whyThisRole: draft.whyThisRole,
+    notes,
+    verify,
+  });
+  save('variant', spec);
+  save('pack', pack);
+  await writePack(ctx, job, pack);
+  return { done: true };
+}
+
+const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+// ---------------------------------------------------------------------------
 // tailor
 // ---------------------------------------------------------------------------
 
@@ -921,104 +1392,26 @@ async function tailor(ctx: Ctx): Promise<void> {
       2,
     );
   }
-  const { rules } = loadRulesAndProfile(ctx);
-  const masterPath = resolve(ctx.cwd, ctx.values.master ?? 'data/master.json');
-  if (!existsSync(masterPath)) {
-    throw new CliError(
-      `${masterPath}: not found. Run the setup-profile skill to draft it from your CV.`,
-      1,
-    );
-  }
-  const master = JSON.parse(readFileSync(masterPath, 'utf8')) as unknown;
-
   let spec: unknown = {};
   if (ctx.values.variant) {
     const path = resolve(ctx.cwd, ctx.values.variant);
     if (!existsSync(path)) throw new CliError(`File not found: ${path}`, 2);
     spec = JSON.parse(readFileSync(path, 'utf8'));
   }
-
   const job = target === 'generic' ? undefined : requireJob(ctx, target);
-  const folder = resolve(
-    ctx.cwd,
-    job ? packFolder(job.company, job.role) : join('output', 'generic'),
-  );
-  mkdirSync(folder, { recursive: true });
-
-  let variant;
-  try {
-    variant = buildVariant(master, spec);
-  } catch (error) {
-    throw new CliError(
-      `Variant could not be built: ${error instanceof Error ? error.message : String(error)}`,
-      2,
-    );
-  }
-  const { resume, newClaims } = variant;
-
-  const docxPath = await writeDocx(resume, join(folder, 'cv.docx'));
-  const style = rules.style;
-  const lintIssues = lintText(resumeToText(resume), {
-    bannedCharacters: style.bannedCharacters,
-    bannedPhrases: style.bannedPhrases,
-  });
-
-  let pdfPath: string | undefined;
-  let pages: PageCheck | undefined;
-  let pdfNote: string | undefined;
-  if (ctx.values['no-pdf']) {
-    pdfNote = 'skipped (--no-pdf)';
-  } else if (!findSoffice()) {
-    pdfNote = 'skipped: LibreOffice (soffice) not found; install it or set SOFFICE';
-  } else {
-    pdfPath = await convertToPdf(docxPath);
-    pages = await checkPages(pdfPath, style.maxPages);
-  }
-
-  const verifyItems = newClaims.map((c) => `${c.where}: ${c.text}`);
-  const at = nowIso(ctx.today);
-  if (job) {
-    const { db } = ctx.tracker();
-    addArtifact(
-      db,
-      { jobId: job.id, kind: 'cv_docx', path: rel(ctx.cwd, docxPath), verifyItems },
-      at,
-    );
-    if (pdfPath) {
-      addArtifact(
-        db,
-        { jobId: job.id, kind: 'cv_pdf', path: rel(ctx.cwd, pdfPath), verifyItems },
-        at,
-      );
-    }
-  }
-
-  const ok = lintIssues.length === 0 && (pages?.ok ?? true);
-  const summary = {
-    job: job?.id ?? 'generic',
-    folder: rel(ctx.cwd, folder),
-    docx: rel(ctx.cwd, docxPath),
-    pdf: pdfPath ? rel(ctx.cwd, pdfPath) : null,
-    pdfNote: pdfNote ?? null,
-    pages: pages ?? null,
-    lint: lintIssues.map(formatIssue),
-    newClaims,
-    ok,
-  };
+  const summary = await writeCv(ctx, job, spec);
+  const { pages, newClaims, ok } = summary;
 
   if (ctx.values.json) {
     ctx.io.out(JSON.stringify(summary, null, 2));
   } else {
     ctx.io.out(`${summary.job}: ${ok ? 'OK' : 'NEEDS WORK'}`);
     ctx.io.out(`  docx   ${summary.docx}`);
-    ctx.io.out(`  pdf    ${summary.pdf ?? pdfNote ?? ''}`);
+    ctx.io.out(`  pdf    ${summary.pdf ?? summary.pdfNote ?? ''}`);
     if (pages) ctx.io.out(`  pages  ${pages.message}`);
-    ctx.io.out(
-      lintIssues.length
-        ? `  lint   ${lintIssues.length} issue${lintIssues.length === 1 ? '' : 's'}`
-        : '  lint   clean',
-    );
-    for (const issue of lintIssues) ctx.io.out(`    ${formatIssue(issue)}`);
+    const count = summary.lint.length;
+    ctx.io.out(count ? `  lint   ${count} issue${count === 1 ? '' : 's'}` : '  lint   clean');
+    for (const issue of summary.lint) ctx.io.out(`    ${issue}`);
     if (newClaims.length) {
       ctx.io.out(`  verify before sending (${newClaims.length}, not in master.json):`);
       for (const c of newClaims) ctx.io.out(`    - ${c.where}: ${c.text}`);
@@ -1027,6 +1420,84 @@ async function tailor(ctx: Ctx): Promise<void> {
     }
   }
   if (!ok) throw new CliError(pages && !pages.ok ? pages.message : 'style lint failed', 1);
+}
+
+function loadMaster(ctx: Ctx): unknown {
+  const path = resolve(ctx.cwd, ctx.values.master ?? 'data/master.json');
+  if (!existsSync(path)) {
+    throw new CliError(
+      `${path}: not found. Run the setup-profile skill to draft it from your CV.`,
+      1,
+    );
+  }
+  return JSON.parse(readFileSync(path, 'utf8')) as unknown;
+}
+
+interface RenderedCv {
+  docxPath: string;
+  pdfPath?: string;
+  pages?: PageCheck;
+  /** Why there is no PDF. */
+  pdfNote?: string;
+  lint: string[];
+  newClaims: NewClaim[];
+}
+
+/** Writes cv.docx and, with LibreOffice, cv.pdf. Records nothing. */
+async function renderCv(ctx: Ctx, folder: string, spec: unknown): Promise<RenderedCv> {
+  const { style } = loadRulesAndProfile(ctx).rules;
+  const master = loadMaster(ctx);
+  let variant;
+  try {
+    variant = buildVariant(master, spec);
+  } catch (error) {
+    throw new CliError(`Variant could not be built: ${message(error)}`, 2);
+  }
+  const { resume, newClaims } = variant;
+  mkdirSync(folder, { recursive: true });
+  const docxPath = await writeDocx(resume, join(folder, 'cv.docx'));
+  const lint = lintText(resumeToText(resume), {
+    bannedCharacters: style.bannedCharacters,
+    bannedPhrases: style.bannedPhrases,
+  }).map(formatIssue);
+  const base = { docxPath, lint, newClaims };
+
+  if (ctx.values['no-pdf']) return { ...base, pdfNote: 'skipped (--no-pdf)' };
+  if (!findSoffice()) {
+    const pdfNote = 'skipped: LibreOffice (soffice) not found; install it or set SOFFICE';
+    return { ...base, pdfNote };
+  }
+  const pdfPath = await convertToPdf(docxPath);
+  return { ...base, pdfPath, pages: await checkPages(pdfPath, style.maxPages) };
+}
+
+const jobFolder = (ctx: Ctx, job: Job) => resolve(ctx.cwd, packFolder(job.company, job.role));
+
+/** Renders the CV and records its files on the job. */
+async function writeCv(ctx: Ctx, job: Job | undefined, spec: unknown) {
+  const folder = job ? jobFolder(ctx, job) : resolve(ctx.cwd, 'output', 'generic');
+  const cv = await renderCv(ctx, folder, spec);
+  const docx = rel(ctx.cwd, cv.docxPath);
+  const pdf = cv.pdfPath ? rel(ctx.cwd, cv.pdfPath) : null;
+
+  if (job) {
+    const { db } = ctx.tracker();
+    const verifyItems = cv.newClaims.map((c) => `${c.where}: ${c.text}`);
+    const at = nowIso(ctx.today);
+    addArtifact(db, { jobId: job.id, kind: 'cv_docx', path: docx, verifyItems }, at);
+    if (pdf) addArtifact(db, { jobId: job.id, kind: 'cv_pdf', path: pdf, verifyItems }, at);
+  }
+  return {
+    job: job?.id ?? 'generic',
+    folder: rel(ctx.cwd, folder),
+    docx,
+    pdf,
+    pdfNote: cv.pdfNote ?? null,
+    pages: cv.pages ?? null,
+    lint: cv.lint,
+    newClaims: cv.newClaims,
+    ok: cv.lint.length === 0 && (cv.pages?.ok ?? true),
+  };
 }
 
 function rel(cwd: string, path: string): string {
@@ -1071,8 +1542,6 @@ async function pack(ctx: Ctx): Promise<void> {
     throw new CliError('Usage: jh pack <id> --from pack.json [--json]', 2);
   }
   const job = requireJob(ctx, id);
-  const { profile, rules } = loadRulesAndProfile(ctx);
-
   const path = resolve(ctx.cwd, ctx.values.from);
   if (!existsSync(path)) throw new CliError(`File not found: ${path}`, 2);
   const parsed = PackInput.safeParse(JSON.parse(readFileSync(path, 'utf8')));
@@ -1082,12 +1551,39 @@ async function pack(ctx: Ctx): Promise<void> {
       .join('\n');
     throw new CliError(`${path}: invalid pack file.\n${issues}`, 2);
   }
-  const input = parsed.data;
+  const summary = await writePack(ctx, job, parsed.data);
+  const { screening, verify, cv, ok } = summary;
 
+  if (ctx.values.json) {
+    ctx.io.out(JSON.stringify(summary, null, 2));
+  } else {
+    ctx.io.out(`${job.id}: ${ok ? 'OK' : 'NEEDS WORK'}`);
+    ctx.io.out(`  pack   ${summary.pack}`);
+    ctx.io.out(`  cover  ${summary.cover}`);
+    ctx.io.out(`  cv     ${cv.pdf ?? cv.docx ?? 'none yet: run jh tailor first'}`);
+    const count = summary.lint.length;
+    ctx.io.out(count ? `  lint   ${count} issue${count === 1 ? '' : 's'}` : '  lint   clean');
+    for (const issue of summary.lint) ctx.io.out(`    ${issue}`);
+    ctx.io.out(`  screening answers: ${screening.length}`);
+    for (const s of screening)
+      ctx.io.out(`    - ${s.question}: ${s.answer}${s.source ? ` (${s.source})` : ''}`);
+    ctx.io.out(
+      verify.length
+        ? `  verify before sending (${verify.length}):`
+        : '  verify before sending: nothing flagged',
+    );
+    for (const v of verify) ctx.io.out(`    - ${v.text}${v.where ? ` (${v.where})` : ''}`);
+  }
+  if (!ok) throw new CliError('style lint failed', 1);
+}
+
+/** Writes pack.md and cover.docx and records them on the job. */
+async function writePack(ctx: Ctx, job: Job, input: z.output<typeof PackInput>) {
+  const { profile, rules } = loadRulesAndProfile(ctx);
   const { db } = ctx.tracker();
   const artifacts = listArtifacts(db, job.id);
   const latest = (kind: string) => artifacts.find((a) => a.kind === kind)?.path;
-  const folder = resolve(ctx.cwd, packFolder(job.company, job.role));
+  const folder = jobFolder(ctx, job);
   mkdirSync(folder, { recursive: true });
 
   // Standard answers from profile and rules; the skill's answers win on the same question.
@@ -1164,8 +1660,7 @@ async function pack(ctx: Ctx): Promise<void> {
   addArtifact(db, { jobId: job.id, kind: 'cover', path: rel(ctx.cwd, coverPath), verifyItems }, at);
   addArtifact(db, { jobId: job.id, kind: 'pack', path: rel(ctx.cwd, packPath), verifyItems }, at);
 
-  const ok = lintIssues.length === 0;
-  const summary = {
+  return {
     job: job.id,
     pack: rel(ctx.cwd, packPath),
     cover: rel(ctx.cwd, coverPath),
@@ -1173,32 +1668,8 @@ async function pack(ctx: Ctx): Promise<void> {
     screening,
     verify,
     lint: lintIssues.map(formatIssue),
-    ok,
+    ok: lintIssues.length === 0,
   };
-  if (ctx.values.json) {
-    ctx.io.out(JSON.stringify(summary, null, 2));
-  } else {
-    ctx.io.out(`${job.id}: ${ok ? 'OK' : 'NEEDS WORK'}`);
-    ctx.io.out(`  pack   ${summary.pack}`);
-    ctx.io.out(`  cover  ${summary.cover}`);
-    ctx.io.out(`  cv     ${cvPdf ?? cvDocx ?? 'none yet: run jh tailor first'}`);
-    ctx.io.out(
-      lintIssues.length
-        ? `  lint   ${lintIssues.length} issue${lintIssues.length === 1 ? '' : 's'}`
-        : '  lint   clean',
-    );
-    for (const issue of lintIssues) ctx.io.out(`    ${formatIssue(issue)}`);
-    ctx.io.out(`  screening answers: ${screening.length}`);
-    for (const s of screening)
-      ctx.io.out(`    - ${s.question}: ${s.answer}${s.source ? ` (${s.source})` : ''}`);
-    ctx.io.out(
-      verify.length
-        ? `  verify before sending (${verify.length}):`
-        : '  verify before sending: nothing flagged',
-    );
-    for (const v of verify) ctx.io.out(`    - ${v.text}${v.where ? ` (${v.where})` : ''}`);
-  }
-  if (!ok) throw new CliError('style lint failed', 1);
 }
 
 function longDate(iso: string): string {

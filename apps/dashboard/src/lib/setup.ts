@@ -2,7 +2,7 @@ import { join } from 'node:path';
 
 import { checkSetup, type SetupCheck } from '@jobhunt-hq/core';
 
-import { repoRoot } from './db';
+import { getDailyState, hasDaily, repoRoot } from './db';
 
 const LABEL: Record<string, string> = {
   'config/profile.yaml': 'Your profile',
@@ -22,7 +22,7 @@ export function toItem(check: SetupCheck): SetupItem {
   const label = LABEL[check.name] ?? check.name;
   if (check.ok) return { label, state: 'ready' };
   if (check.optional) {
-    const note = check.detail.replace(/^not installed\. /, '');
+    const note = check.detail.replace(/^(not installed|off)\. /, '');
     return { label, state: 'optional', note, install: check.install };
   }
   return check.missing
@@ -36,6 +36,7 @@ export function getSetup(): SetupItem[] {
     configDir: join(root, 'config'),
     masterPath: join(root, 'data/master.json'),
     database: () => 'open',
+    ...(hasDaily() ? { daily: getDailyState } : {}),
   })
     .filter((check) => check.name !== 'database')
     .map(toItem);

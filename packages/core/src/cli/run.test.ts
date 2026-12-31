@@ -4,15 +4,19 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { countPages, findSoffice } from '@jobhunt-hq/resume';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { fakeTool } from '../daily.fixture.js';
+import { dailyStatePath, readDailyState, type RunSystem } from '../daily.js';
 import { openDb } from '../db/client.js';
-import { getJob, listEvents, listSearches } from '../db/repo.js';
+import { getJob, listArtifacts, listEvents, listSearches } from '../db/repo.js';
 import { extractSkills } from './skills.js';
 import { run, USAGE } from './run.js';
 
@@ -479,6 +483,7 @@ describe('show, import-cv, doctor', () => {
       'database',
       'LibreOffice',
       'Google Chrome',
+      'Daily search',
     ]);
   });
 
@@ -529,6 +534,296 @@ describe('sources and scout-brief', () => {
     expect(await jh('scout-brief', 'linkedin')).toBe(2);
     expect(err.at(-1)).toMatch(/Groups: bigTech, ats, remote, research, custom/);
     expect(await jh('scout-brief')).toBe(2);
+  });
+});
+
+// Every run starts several stand-in programs, which is slow on a busy computer.
+describe('daily-search', { timeout: 60_000 }, () => {
+  const rules = () =>
+    readFileSync(join(cwd, 'config/rules.yaml'), 'utf8').replace(/^dailyCvs.*$/m, '');
+  /** A stand-in AI tool that answers one group and fails the others. */
+  const answers = (group: string) => `
+    let p = ''; process.stdin.on('data', (d) => (p += d)).on('end', () => {
+      if (!p.includes('Source group key: ' + String.fromCharCode(96) + '${group}')) {
+        console.error('usage limit reached'); process.exitCode = 1; return;
+      }
+      console.log(JSON.stringify({ jobs: ${JSON.stringify(scoutRows.slice(0, 2))} }));
+    });`;
+  let gone: string[] = [];
+  beforeEach(() => (gone = []));
+  const calls: string[][] = [];
+  const system: RunSystem = (command, args) => {
+    calls.push([command, ...args]);
+    return { status: 0, stdout: '', stderr: '' };
+  };
+  const daily = (dir: string, ...argv: string[]) =>
+    run(['daily-search', ...argv], {
+      out: (l) => out.push(l),
+      err: (l) => err.push(l),
+      cwd,
+      env: { ...process.env, PATH: dir },
+      today: TODAY,
+      system,
+      fetch: get,
+    });
+  const get = (async (url: string) => ({
+    status: gone.includes(url) ? 404 : 200,
+    url,
+    body: null,
+  })) as unknown as typeof fetch;
+  const bin = () => mkdtempSync(join(tmpdir(), 'jh-bin-'));
+
+  it('turns on with the one AI tool that is installed, reports, and turns off', async () => {
+    const dir = bin();
+    const command = fakeTool(dir, 'claude', '');
+    expect(await daily(dir)).toBe(0);
+    expect(out.join('\n')).toContain('Daily search is off');
+    expect(await daily(dir, 'on', '--at', '18:30')).toBe(0);
+    expect(out.join('\n')).toContain('every day at 18:30, with Claude Code');
+    expect(readDailyState(cwd)).toEqual({
+      at: '18:30',
+      tool: 'claude',
+      command,
+      path: dir,
+      tries: {},
+    });
+    expect(calls.length).toBeGreaterThan(0);
+    expect(await daily(dir, 'off')).toBe(0);
+    expect(readDailyState(cwd)?.at).toBeNull();
+  });
+
+  it('asks which tool to use, and says what to install', async () => {
+    const dir = bin();
+    expect(await daily(dir, 'on')).toBe(1);
+    expect(err.join('\n')).toContain('Install one and sign in once');
+    expect(await daily(dir, 'on', '--tool', 'cursor')).toBe(1);
+    expect(err.join('\n')).toContain('`grok` command');
+    fakeTool(dir, 'claude', '');
+    fakeTool(dir, 'codex', '');
+    expect(await daily(dir, 'on')).toBe(2);
+    expect(err.join('\n')).toContain('--tool claude (Claude Code) or --tool codex (Codex)');
+    expect(await daily(dir, 'on', '--tool', 'gemini')).toBe(2);
+    expect(await daily(dir, 'on', '--tool', 'codex', '--at', '8am')).toBe(2);
+    expect(await daily(dir, 'sometimes')).toBe(2);
+    expect(existsSync(dailyStatePath(cwd))).toBe(false);
+  });
+
+  it('stores what it finds, skips known jobs next time and names what failed', async () => {
+    const dir = bin();
+    writeFileSync(join(cwd, 'config/rules.yaml'), `${rules()}\ndailyCvs: 0\n`);
+    fakeTool(dir, 'claude', answers('ats'));
+    expect(await daily(dir, 'run')).toBe(0);
+    const tracker = openDb({ path: join(cwd, 'data/jobhunt.db') });
+    expect(listSearches(tracker.db)).toHaveLength(1);
+    tracker.close();
+    const first = readDailyState(cwd)!;
+    expect(first.at).toBeNull();
+    expect(first.lastRun).toMatchObject({ new: 1 }); // the other one is skipped by the rules
+    expect(first.lastRun!.groups.filter((g) => !g.error)).toHaveLength(1);
+
+    expect(await daily(dir, 'run')).toBe(0);
+    expect(readDailyState(cwd)!.lastRun).toMatchObject({ new: 0 });
+    out = [];
+    expect(await daily(dir)).toBe(0);
+    expect(out.join('\n')).toMatch(/Last search: .*\n {2}New jobs: 0/);
+    expect(out.join('\n')).toContain('usage limit reached');
+  });
+
+  /** A stand-in that also reads postings, writes and checks; `replies` overrides an answer. */
+  const fullTool = (dir: string, replies: Partial<Record<'read' | 'write' | 'check', unknown>>) => {
+    const answer = {
+      read: { state: 'open', summary: 'Builds a scheduling app.', keyRequirements: ['React'] },
+      write: {
+        title: 'Kubernetes Architect',
+        summary: 'Full stack engineer who builds scheduling products in TypeScript.',
+        skillOrder: ['Backend'],
+        skills: { Backend: 'NestJS, Node.js, Kubernetes' },
+        projectOrder: ['ProjectB'],
+        bullets: [
+          {
+            from: '0.1',
+            text: 'Shipped LLM summarisation with an evaluation set \u2014 re-run often.',
+          },
+          { from: '0.0', text: 'Built a scheduling product used by 900 clinics.' },
+        ],
+        coverNote: ['I build scheduling products.', 'I led a team of ten.', 'I can start soon.'],
+        whyThisRole: ['Example SaaS: scheduling product', 'Ten years of Go'],
+      },
+      check: {
+        results: [
+          { id: 'title', unsupported: ['Kubernetes'] },
+          ...['summary', 'bullet 0.1', 'cover 1', 'cover 3', 'why 1'].map((id) => ({ id })),
+          { id: 'cover 2', unsupported: ['led a team of ten'] },
+        ],
+      },
+      ...replies,
+    };
+    const log = join(dir, 'log.jsonl');
+    fakeTool(
+      dir,
+      'claude',
+      `let p = ''; process.stdin.on('data', (d) => (p += d)).on('end', () => {
+        const kind = p.includes('Read this job posting') ? 'read'
+          : p.includes('Fit this CV') ? 'write' : p.includes('Compare application text') ? 'check' : 'scout';
+        fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify({ kind, p, args: process.argv.slice(2) }) + '\\n');
+        const answer = ${JSON.stringify(answer)}[kind] ?? { jobs: p.includes('key: ' + String.fromCharCode(96) + 'ats') ? ${JSON.stringify(scoutRows.slice(0, 1))} : [] };
+        if (answer === 'fail') { console.error('usage limit reached'); process.exitCode = 1; return; }
+        console.log(JSON.stringify(answer));
+      });`,
+    );
+    return () =>
+      readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line) as { kind: string; p: string; args: string[] });
+  };
+  const ACME = 'acme-full-stack-engineer-eu';
+  const job = (id = ACME) => {
+    const { db, close } = openDb({ path: join(cwd, 'data/jobhunt.db') });
+    try {
+      return { ...getJob(db, id)!, files: listArtifacts(db, id) };
+    } finally {
+      close();
+    }
+  };
+
+  it('prepares a checked CV and cover note for the best new job', async () => {
+    const dir = bin();
+    const log = fullTool(dir, {});
+    expect(await daily(dir, 'run', '--no-pdf')).toBe(0);
+    expect(readDailyState(cwd)!.lastRun).toMatchObject({ new: 1, prepared: [ACME] });
+    expect(
+      job()
+        .files.map((f) => f.kind)
+        .sort(),
+    ).toEqual(['cover', 'cv_docx', 'pack']);
+
+    const spec = JSON.parse(readFileSync(join(cwd, `data/scout/${ACME}.variant.json`), 'utf8'));
+    expect(spec.title).toBeUndefined(); // not cleared by the check
+    expect(spec.skills.overrides).toEqual({ Backend: 'NestJS, Node.js' });
+    expect(spec.experience[0].bullets).toEqual([
+      'Shipped LLM summarisation with an evaluation set, re-run often.',
+      expect.stringContaining('used by 200 clinics'), // 900 is not in the CV
+    ]);
+    const pack = readFileSync(join(cwd, 'output/acme/full-stack-engineer/pack.md'), 'utf8');
+    expect(pack).toContain('made this CV and cover note without you');
+    expect(pack).toContain('not in your CV: led a team of ten');
+    expect(pack).not.toContain('Ten years of Go');
+
+    // The CV and the web never meet in one call.
+    expect(log().filter((call) => call.kind === 'write')).toHaveLength(1);
+    for (const { p, args } of log()) {
+      const web = args.some((arg) => arg.includes('WebFetch'));
+      expect(web && p.includes('Example SaaS')).toBe(false);
+      expect(p).not.toContain('sam@example.com');
+    }
+
+    // The next day the job already has its files.
+    expect(await daily(dir, 'run', '--no-pdf')).toBe(0);
+    expect(log().filter((call) => call.kind === 'write')).toHaveLength(1);
+  });
+
+  it('prepares the best jobs up to the limit, and the rest next time', async () => {
+    const dir = bin();
+    const log = fullTool(dir, {});
+    const rows = ['Initech', 'Hooli'].map((company) => ({
+      ...scoutRows[0],
+      company,
+      url: `https://${company}.example/jobs/1`,
+    }));
+    await jh('add-jobs', writeScout('two.json', rows));
+    writeFileSync(join(cwd, 'config/rules.yaml'), `${rules()}\ndailyCvs: 2\n`);
+    await daily(dir, 'run', '--no-pdf');
+    expect(readDailyState(cwd)!.lastRun!.prepared).toHaveLength(2);
+    await daily(dir, 'run', '--no-pdf');
+    expect(readDailyState(cwd)!.lastRun!.prepared).toHaveLength(1);
+    expect(log().filter((call) => call.kind === 'write')).toHaveLength(3);
+  });
+
+  it.runIf(findSoffice())('cuts a long CV to the page limit', async () => {
+    const dir = bin();
+    fullTool(dir, {});
+    const path = join(cwd, 'data/master.json');
+    const master = JSON.parse(readFileSync(path, 'utf8'));
+    for (const position of master.experience) {
+      const [bullet] = position.bullets;
+      position.bullets = Array.from({ length: 9 }, (_, i) => `${bullet} Part ${i + 1}. ${bullet}`);
+    }
+    writeFileSync(path, JSON.stringify(master));
+    await jh('tailor', 'generic');
+    expect(await countPages(join(cwd, 'output/generic/cv.pdf'))).toBe(2);
+    const config = rules().replace('maxPages: 2', 'maxPages: 1');
+    writeFileSync(join(cwd, 'config/rules.yaml'), config);
+    expect(await daily(dir, 'run')).toBe(0);
+    const pdf = job().files.find((f) => f.kind === 'cv_pdf')!;
+    expect(await countPages(join(cwd, pdf.path))).toBe(1);
+    const spec = JSON.parse(readFileSync(join(cwd, `data/scout/${ACME}.variant.json`), 'utf8'));
+    expect(spec.experience[1].bullets.length).toBeLessThan(9);
+  });
+
+  it('skips closed postings, found by the site or by the AI tool', async () => {
+    const dir = bin();
+    fullTool(dir, { read: { state: 'closed' } });
+    expect(await daily(dir, 'run', '--no-pdf')).toBe(0);
+    expect(job()).toMatchObject({ status: 'Skipped', files: [] });
+    expect(readDailyState(cwd)!.lastRun).toMatchObject({ closed: [ACME], prepared: [] });
+
+    await jh('set-status', ACME, 'Shortlisted');
+    gone = [scoutRows[0]!.url];
+    out = [];
+    expect(await daily(dir, 'run', '--no-pdf')).toBe(0);
+    expect(out[0]).toContain(`posting closed: ${ACME}`);
+    expect(job().notes).toContain('Posting closed');
+  });
+
+  it('writes nothing when the posting forbids AI, and does not ask again', async () => {
+    const dir = bin();
+    const log = fullTool(dir, { read: { state: 'open', forbidsAi: 'No AI please.' } });
+    await daily(dir, 'run', '--no-pdf');
+    await daily(dir, 'run', '--no-pdf');
+    expect(log().filter((call) => call.kind === 'read')).toHaveLength(1);
+    expect(job()).toMatchObject({ status: 'Shortlisted', files: [] });
+    expect(job().notes).toContain('does not allow AI-written applications');
+  });
+
+  it('saves no unchecked CV, and tries again after a usage limit', async () => {
+    const dir = bin();
+    fullTool(dir, { check: 'fail' });
+    expect(await daily(dir, 'run', '--no-pdf')).toBe(0);
+    expect(job().files).toEqual([]);
+    expect(existsSync(join(cwd, 'output'))).toBe(false);
+    expect(readDailyState(cwd)).toMatchObject({
+      tries: {},
+      lastRun: { stopped: 'usage limit reached' },
+    });
+    fullTool(dir, {});
+    expect(await daily(dir, 'run', '--no-pdf')).toBe(0);
+    expect(job().files).toHaveLength(3);
+  });
+
+  it('gives up on a job after two unusable answers and leaves existing files alone', async () => {
+    const dir = bin();
+    const log = fullTool(dir, { write: { sorry: true } });
+    for (let i = 0; i < 3; i += 1) await daily(dir, 'run', '--no-pdf');
+    expect(log().filter((call) => call.kind === 'write')).toHaveLength(2);
+    expect(readDailyState(cwd)!.tries).toEqual({ [ACME]: 2 });
+
+    rmSync(dailyStatePath(cwd));
+    mkdirSync(join(cwd, 'output/acme/full-stack-engineer'), { recursive: true });
+    writeFileSync(join(cwd, 'output/acme/full-stack-engineer/cv.docx'), 'mine');
+    fullTool(dir, {});
+    await daily(dir, 'run', '--no-pdf');
+    expect(readFileSync(join(cwd, 'output/acme/full-stack-engineer/cv.docx'), 'utf8')).toBe('mine');
+  });
+
+  it('fails when nothing could be searched, and adds nothing', async () => {
+    const dir = bin();
+    fakeTool(dir, 'claude', answers('none'));
+    expect(await daily(dir, 'run')).toBe(1);
+    expect(err.join('\n')).toContain('No source could be searched');
+    const tracker = openDb({ path: join(cwd, 'data/jobhunt.db') });
+    expect(listSearches(tracker.db)).toHaveLength(0);
+    tracker.close();
   });
 });
 

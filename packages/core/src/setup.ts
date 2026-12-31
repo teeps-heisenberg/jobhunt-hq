@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { findSoffice, Master } from '@jobhunt-hq/resume';
 
 import { loadProfile, loadRules } from './config.js';
+import { type DailyState, lastRunFailed } from './daily.js';
 
 export interface SetupCheck {
   name: string;
@@ -18,7 +19,7 @@ export interface SetupCheck {
   optional: boolean;
   /** Not there yet, as opposed to there but broken. */
   missing: boolean;
-  /** How to install it on this computer. */
+  /** How to install it on this computer, or the command that turns it on. */
   install?: string;
 }
 
@@ -27,9 +28,13 @@ export interface SetupOptions {
   masterPath: string;
   /** Opens the tracker and describes it. */
   database: () => string;
+  /** Settings of the daily search, undefined when it was never used. Leave out to skip the check. */
+  daily?: () => DailyState | undefined;
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
 }
+
+export const DAILY_CHECK = 'Daily search';
 
 export type OptionalApp = 'LibreOffice' | 'Google Chrome';
 
@@ -123,7 +128,19 @@ export function checkSetup(options: SetupOptions): SetupCheck[] {
     required('database', options.database),
     app('LibreOffice', findSoffice(env)),
     app('Google Chrome', findChrome(env, platform)),
+    ...(options.daily ? [dailyCheck(options.daily())] : []),
   ];
+}
+
+function dailyCheck(state: DailyState | undefined): SetupCheck {
+  const base = { name: DAILY_CHECK, optional: true, missing: !state?.at };
+  if (!state?.at) {
+    const detail = 'off. Finds new jobs every day and prepares CVs for the best ones.';
+    return { ...base, ok: false, detail, install: 'pnpm jh daily-search on --at 08:00' };
+  }
+  return lastRunFailed(state)
+    ? { ...base, ok: false, detail: 'the last one did not work. See why: pnpm jh daily-search' }
+    : { ...base, ok: true, detail: `on, every day at ${state.at}` };
 }
 
 function describeMaster(path: string): string {

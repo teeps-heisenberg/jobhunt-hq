@@ -55,7 +55,7 @@ export function standardScreening(
   // "Remote - EU" reads badly in a sentence: name the place, and say "remotely" instead.
   const remotePlace = job.location
     .replace(/^\s*remote\s*[-:(,]?\s*/i, '')
-    .replace(/\)\s*$/, '')
+    .replace(/^([^(]*)\)\s*$/, '$1') // the bracket opened by "Remote ("
     .trim();
   const where = job.remote
     ? `remotely from ${remotePlace || job.region || 'my current location'}`

@@ -122,6 +122,19 @@ describe('findBlockers', () => {
     expect(blockers({ visaNote: 'Must have the right to work in Portugal' })).toEqual([]);
   });
 
+  it('does not read silence about sponsorship as a refusal', () => {
+    const london = { location: 'London, UK', remote: false };
+    for (const visaNote of [
+      'No sponsorship mentioned; candidate would need a UK visa.',
+      'No visa sponsorship is mentioned.',
+    ]) {
+      expect(blockers({ ...london, visaNote })).toEqual([]);
+    }
+    expect(blockers({ ...london, visaNote: 'No sponsorship available' })).toHaveLength(1);
+    const both = 'Citizens only. No sponsorship mentioned.';
+    expect(blockers({ ...london, visaNote: both })).toHaveLength(1);
+  });
+
   it('blocks a work-authorisation rule for a relocation hub where sponsorship is needed', () => {
     expect(
       blockers({
@@ -139,6 +152,12 @@ describe('findBlockers', () => {
       'requires German: "Fluent German required"',
     ]);
     expect(blockers({ keyRequirements: ['German is a plus'] })).toEqual([]);
+    expect(blockers({ visaNote: 'Fluent English required, German only a plus.' })).toEqual([]);
+    expect(blockers({ visaNote: 'English required, German strongly preferred' })).toEqual([]);
+    expect(blockers({ visaNote: 'Fluent German required, French a plus' })).toEqual([
+      'requires German: "Fluent German required, French a plus"',
+    ]);
+    expect(blockers({ visaNote: 'Fluent in English, French and German' })).toHaveLength(2);
     expect(blockers({ keyRequirements: ['Fluent English required'] })).toEqual([]);
   });
 

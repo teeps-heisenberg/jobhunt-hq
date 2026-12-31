@@ -290,6 +290,26 @@ const FLUENCY_WORDS = [
   'must',
 ];
 
+/** "No sponsorship mentioned" says the posting is silent, not that it refuses. */
+const SILENT_ON_SPONSORSHIP =
+  /\bno (?:visa )?sponsorship (?:\w+ ){0,2}?(?:mentioned|stated|specified|listed|described)\b/gi;
+
+const OPTIONAL_WORDS = [
+  'plus',
+  'preferred',
+  'nice to have',
+  'advantage',
+  'bonus',
+  'optional',
+  'not required',
+];
+
+/** True when the part of the sentence about this language calls it optional. */
+function isOptional(text: string, language: string): boolean {
+  const parts = text.split(/[.;,]/).filter((part) => mentions(part, language));
+  return parts.every((part) => OPTIONAL_WORDS.some((word) => mentions(part, word)));
+}
+
 const STRONG_LEVELS = new Set(['professional', 'fluent', 'native']);
 
 function requirementTexts(job: ScoreInput['job']): string[] {
@@ -323,7 +343,8 @@ export function findBlockers(input: ScoreInput): string[] {
 
     // Citizenship / work authorisation, unless the text names a place the user can work in.
     const skipPhrases = [...rules.visa.skipIf, ...CITIZENSHIP_PATTERNS];
-    if (skipPhrases.some((p) => mentions(text, p))) {
+    const stated = text.replace(SILENT_ON_SPONSORSHIP, '');
+    if (skipPhrases.some((p) => mentions(stated, p))) {
       const places = placesOf(text);
       const covered = intersects(places, citizenPlaces);
       const remoteOk = location.fit === 'remote' && !location.needsSponsorship && covered;
@@ -335,7 +356,7 @@ export function findBlockers(input: ScoreInput): string[] {
 
     // Language fluency the user lacks.
     for (const lang of rules.hardBlockers.languagesRequired) {
-      if (!mentions(text, lang)) continue;
+      if (!mentions(text, lang) || isOptional(text, lang)) continue;
       if (!FLUENCY_WORDS.some((w) => mentions(text, w))) continue;
       const level = profile.languages.find(
         (l) => l.name.toLowerCase() === lang.toLowerCase(),

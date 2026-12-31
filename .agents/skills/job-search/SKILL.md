@@ -1,6 +1,6 @@
 ---
 name: job-search
-description: Find new roles that fit the user's profile and rules, in parallel across source groups, deduped against the tracker. Use for "find jobs", "search", "pull new roles from big tech".
+description: Find new roles that fit the user's profile and rules, in parallel across source groups, deduped against the tracker. Use for "find jobs", "search", "pull new roles from big tech", "search every day".
 ---
 # Job search
 
@@ -29,6 +29,17 @@ Run `pnpm jh list --status Shortlisted --status New --batch <today>-<group>` for
 - coverage gaps: sites a scout could not read, groups that failed
 - the next step: the `tailor-resume` skill for a pick, or `pnpm jh set-status <id> Skipped` to drop one
 - that the new roles are on the dashboard (`pnpm dev`, http://localhost:3000)
+
+## Every day
+Nothing runs by itself unless the user turned it on. If they want new jobs every day, or ask whether the kit searches by itself:
+1. Run `pnpm jh daily-search`. It says whether the daily search is on and how the last one went.
+2. Tell them what it does: their computer's own scheduler starts one run a day, the computer has to be on, and each run uses some of their AI plan. It finds and scores jobs, skips closed postings, and prepares a claim-checked CV and cover note for up to 4 of the best Shortlisted jobs (`dailyCvs` in `config/rules.yaml`; 0 means only find jobs). They read everything and apply themselves.
+3. Ask for the time, and turn it on only after a clear yes: `pnpm jh daily-search on --at <HH:MM>`. If it asks which AI tool to use or names a command to install, pass that on. The user installs it and signs in.
+4. Suggest one test, `pnpm jh daily-search run`. It can take 10 to 30 minutes. If a source was not searched or a CV was not made, tell them the reason it printed.
+
+When they ask what the last run did, run `pnpm jh daily-search`, then `pnpm jh show <id>` for each job with a new CV. Name what is under **Verify before sending** in its `pack.md`, and offer to improve the CV with the `tailor-resume` skill.
+
+`pnpm jh daily-search off` stops it. Never add a schedule in any other way.
 
 ## Rules
 - Never log in to a site, never solve a CAPTCHA, never use LinkedIn automation, never auto-apply.

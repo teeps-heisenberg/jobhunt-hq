@@ -26,6 +26,7 @@ Each skill is a folder with a `SKILL.md`. Read the whole file before starting, a
 | know how to use the kit, or what to do next | `guide` |
 | set up, import their CV, change their preferences | `setup-profile` |
 | find jobs, run a search | `job-search` |
+| have jobs found and CVs prepared every day | `job-search`, its "Every day" section |
 | score or add one posting, by id or URL | `score-job` |
 | tailor a CV for a role | `tailor-resume` |
 | write a cover note and screening answers | `pack` |
@@ -70,6 +71,7 @@ data/examples      fictional master.json, jobs and contacts for tests and demos
 - `pnpm jh --help`: every CLI command
 - `pnpm jh doctor`: what is set up, what is missing and how to install it
 - `pnpm jh guide`: the user's walkthrough (`docs/GUIDE.md`)
+- `pnpm jh daily-search`: is the daily search on, and how the last one went
 - `pnpm jh list --status Shortlisted --min-score 4`
 - `pnpm jh set-status <id> <status> [--note ...]`
 - `pnpm check`: typecheck, lint, format, unit and browser tests

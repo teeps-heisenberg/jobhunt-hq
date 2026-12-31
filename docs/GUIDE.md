@@ -75,6 +75,7 @@ Say what you want in plain words, or use the skill name. In Codex, type `$` inst
 | You want to | Say something like | Skill |
 |---|---|---|
 | Find jobs | "Find me backend roles in Germany" | `/job-search` |
+| Get jobs and CVs every day | "Search for new jobs every morning" | `/job-search` |
 | Check one job | "Score this job" and paste the link | `/score-job` |
 | Get a CV for a job | "Make a CV for the Acme job" | `/tailor-resume` |
 | Get a cover note and answers | "Write the cover note for Acme" | `/pack` |
@@ -86,7 +87,59 @@ Say what you want in plain words, or use the skill name. In Codex, type `$` inst
 
 You always send things yourself. The kit never presses Submit, ticks a consent box or types a password.
 
-## 6. Use your dashboard
+## 6. Get new jobs every day, if you like
+
+Nothing runs by itself until you turn this on. Then once a day it:
+
+1. moves jobs whose posting has closed to Skipped
+2. finds new jobs that fit your answers, scores them and puts them on your dashboard
+3. prepares a CV, a cover note and screening answers for up to 4 of the best Shortlisted jobs that have none yet, and checks every claim against your master CV
+4. tells you which follow-ups are due
+
+You read what it made, change what you like and apply yourself. If you want a CV for another job, move that job to Shortlisted and the next run prepares it.
+
+**Did you set up the kit before this existed?** Run `git pull` in the `jobhunt-hq` folder, then follow the steps below. Your profile, jobs and CVs stay as they are.
+
+It needs the terminal command of your AI tool. The desktop app or editor alone is not enough. Install it, then run it once and sign in:
+
+| Tool | Command | Install |
+|---|---|---|
+| Claude Code | `claude` | [Claude Code setup](https://code.claude.com/docs/en/setup) |
+| Codex | `codex` | [Codex CLI](https://learn.chatgpt.com/docs/codex/cli) |
+| Cursor, now called Grok Build | `grok` | [Grok Build](https://docs.grok.com/build/overview) |
+
+Turn it on, with the time you want:
+
+```bash
+pnpm jh daily-search on --at 08:00
+```
+
+If you have more than one of these tools, add `--tool claude`, `--tool codex` or `--tool grok`. Then check that it works. This does one full run now. It can take 10 to 30 minutes:
+
+```bash
+pnpm jh daily-search run
+```
+
+See when it last ran, what it found and which CVs are ready:
+
+```bash
+pnpm jh daily-search
+```
+
+Stop it:
+
+```bash
+pnpm jh daily-search off
+```
+
+- **Your computer has to be on**, and you have to be signed in to it. If it was asleep at that time, Windows and Mac search when it wakes up. Linux waits for the next day.
+- **Each run uses some of your AI plan.** To use less, change `dailyCvs` in `config/rules.yaml` (add the line `dailyCvs: 2`, or `dailyCvs: 0` to only find jobs) or turn off sources there.
+- **Read every CV and cover note before you use it.** Nobody checked them but the AI tool. If a claim is not in your master CV, your own wording is kept, or the claim is listed under "Verify before sending".
+- **It cannot open your files, fill in forms or send anything.** The steps that read web pages get your target titles, location, languages, job rules and the jobs you already track, but never your CV. The steps that write get your CV without your name and contact details, and have no web access.
+- **It never writes over a CV you already have**, and it writes nothing for a posting that does not allow AI-written applications.
+- **If you move the `jobhunt-hq` folder**, turn it on again from the new place.
+
+## 7. Use your dashboard
 
 ```bash
 pnpm dev
@@ -124,6 +177,7 @@ pnpm jh doctor
 - **The AI tool does not know the skill**: check that you opened the `jobhunt-hq` folder itself, not the folder around it. Then ask in plain words: "set up my profile".
 - **Port 3000 is already in use**: the dashboard or the demo is already running in another terminal. Use that one, or stop it with Ctrl+C.
 - **You only get Word files**: install LibreOffice, then ask for the CV again.
+- **The daily search finds nothing or makes no CV**: run `pnpm jh daily-search` to see why. Most often the AI tool needs you to sign in again, or your plan's limit was reached.
 - **The form does not open**: install Google Chrome, and approve the `playwright` browser server when your AI tool asks.
 - **ChatGPT in the browser cannot do any of this**: a normal chat cannot reach your folder. Use Codex.
 

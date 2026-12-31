@@ -42,6 +42,9 @@ describe('standardScreening', () => {
     const auth = (location: string, remote: boolean) =>
       standardScreening({ location, region: null, remote }, profile, rules).at(-1)?.answer;
     expect(auth('Remote - EU', true)).toBe('Can work remotely from EU without sponsorship');
+    expect(auth('EU (office in Lisbon)', true)).toBe(
+      'Can work remotely from EU (office in Lisbon) without sponsorship',
+    );
     expect(auth('Remote (Portugal)', true)).toBe(
       'Can work remotely from Portugal without sponsorship',
     );

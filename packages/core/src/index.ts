@@ -12,6 +12,7 @@ export * from './screening.js';
 export * from './apply.js';
 export * from './contacts.js';
 export * from './setup.js';
+export { type DailyState, lastRunFailed, readDailyState } from './daily.js';
 export * from './db/index.js';
 
 export const PACKAGE_NAME = '@jobhunt-hq/core';

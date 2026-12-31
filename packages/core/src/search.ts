@@ -138,7 +138,8 @@ ${group.method}
 ${trackedLines.length ? trackedLines.join('\n') : '- nothing tracked yet'}
 
 ## How to work
-- Verify every posting is live by fetching it. Quote the minimum qualifications briefly in \`keyRequirements\`.
+- Verify every posting is live by fetching it.
+- \`keyRequirements\` is matched against the candidate's skill names, so list the must-have skills and tools, one per entry, by the short name the posting uses: "TypeScript", "RAG", "REST". Three to ten entries. Leave out soft skills, travel, degrees, English and nice-to-haves. Years go in \`minYears\`. Add a citizenship, clearance or other language requirement as its own entry only if the posting demands it.
 - Prefer the employer's own posting URL over aggregators. If you only saw a mirror, say so in \`gap\`.
 - Never log in, never submit anything, never solve a CAPTCHA, never invent requirements or dates.
 - Use plain ASCII punctuation in all text fields. No em dashes.
@@ -159,7 +160,7 @@ ${trackedLines.length ? trackedLines.join('\n') : '- nothing tracked yet'}
       "salaryText": "EUR 50-60K",
       "postedAt": "${today}",
       "minYears": 3,
-      "keyRequirements": ["TypeScript", "PostgreSQL", "3+ years"],
+      "keyRequirements": ["TypeScript", "PostgreSQL", "React"],
       "why": "one line: evidence from the candidate profile that fits",
       "gap": "one line: the main gap, honestly",
       "suggestedScore": 4,

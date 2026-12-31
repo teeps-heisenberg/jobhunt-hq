@@ -4,8 +4,9 @@ import { NoJobsYet } from '@/components/empty';
 import { JobDetail } from '@/components/job-detail';
 import { Band, Body } from '@/components/page';
 import { Tracker } from '@/components/tracker';
-import { getTracker } from '@/lib/db';
-import { formatDate, param } from '@/lib/format';
+import { getDailyState, getTracker, hasDaily } from '@/lib/db';
+import { searchNote } from '@/lib/daily';
+import { param } from '@/lib/format';
 import { firstToShow, latestFiles, verifyItems } from '@/lib/tracker-view';
 
 export const dynamic = 'force-dynamic';
@@ -40,7 +41,7 @@ export default async function JobsPage({ searchParams }: { searchParams: SearchP
       statuses={JOB_STATUSES}
       today={today}
       selectedId={selected.id}
-      aside={last ? `Last search ${formatDate(last.at)}, ${last.new} new roles` : ''}
+      aside={searchNote(last, getDailyState(), hasDaily())}
       detail={
         <JobDetail
           job={selected}

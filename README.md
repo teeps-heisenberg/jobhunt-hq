@@ -29,6 +29,7 @@ Most job tools match keywords. JobHunt HQ filters for what actually blocks you (
    | **Cursor** | the editor (File, Open Folder), in Agent chat | `/setup-profile` |
 
 5. **Find jobs:** ask "find me backend roles", then run `pnpm dev` to see them in your dashboard.
+6. **Get new jobs and CVs every day**, if you like: `pnpm jh daily-search on --at 08:00`. It is off until you turn it on. [How it works](docs/GUIDE.md#6-get-new-jobs-every-day-if-you-like).
 
 **Lost?** The guide is always at hand: **Help** in the dashboard, `pnpm jh guide` in a terminal, or ask your AI tool "what should I do next?". `pnpm jh doctor` shows what is missing and how to install it.
 
@@ -61,6 +62,7 @@ Just looking? `pnpm demo` starts it with fictional data and leaves yours alone.
 ## Tool notes
 - **ChatGPT**: use Codex. A normal chat on chatgpt.com cannot run the kit, because it has no access to the folder on your computer.
 - **Codex** loads this repo's settings (live web search and the form-filling browser) only after you trust the folder.
+- **Cursor** was renamed Grok Build in November 2026. The editor works as before; its terminal command, which the daily search needs, is now `grok`.
 - **Cursor** may list a skill twice, because it reads both `.agents/skills` and `.claude/skills`. They are identical, so either works.
 - **Form filling** (`apply-assist`) uses the Playwright browser server in this repo. Approve it when your tool asks. It needs Google Chrome.
 - **Other tools** that read `AGENTS.md` and `.agents/skills`, such as Gemini CLI, may work but are not tested.
@@ -136,6 +138,7 @@ pnpm jh import-cv <file>            CV text for /setup-profile
 pnpm jh sources                     source groups for /job-search
 pnpm jh scout-brief <group>         the brief one scout reads
 pnpm jh add-jobs <file.json>        validate, dedupe, score and insert scouted rows
+pnpm jh daily-search [on|off|run]   find jobs and prepare CVs once a day (--at 08:00, --tool)
 pnpm jh list [filters]              table, json or ids
 pnpm jh show <id>                   one job with timeline and artifacts
 pnpm jh score <id> --from file.json store why and gap, re-run the engine
@@ -155,6 +158,10 @@ Global options: `--db <path>` (or `JH_DB`), `--config-dir <dir>`, `--master <fil
 
 ## FAQ
 **Does it apply for me?** No, and it never will. It fills the fields it knows from your profile and pack, then stops. You attach files, read the consent boxes, and click Submit. Auto-apply gets people blacklisted and wastes everyone's time.
+
+**Can it run by itself every day?** Yes, if you turn it on with `pnpm jh daily-search on`. It finds and scores new jobs, skips closed ones, and prepares a CV and cover note for up to 4 of the best. Your computer's own scheduler starts it, so the computer has to be on. It cannot open your files, run commands or apply to anything, and the steps that read web pages never see your CV.
+
+**I set this up a while ago. How do I get new features?** Run `git pull` in the `jobhunt-hq` folder, then `pnpm install`. Your profile, jobs and CVs are git-ignored, so they stay as they are.
 
 **Will it make my CV sound better than I am?** It only reorders, selects and re-phrases what is in your master CV. If a sentence is new, it appears under "Verify before sending" and you decide. The claim-checker agent is deliberately strict: "led" is not "used", and a number must match exactly.
 

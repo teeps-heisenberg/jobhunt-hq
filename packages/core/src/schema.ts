@@ -26,6 +26,8 @@ export type Score = z.infer<typeof Score>;
 
 const NonEmpty = z.string().trim().min(1);
 const Url = z.url();
+/** New links come from web pages and become links on the dashboard, so only real web addresses. */
+const HttpUrl = z.url({ protocol: /^https?$/ });
 
 // ---------------------------------------------------------------------------
 // Jobs
@@ -60,8 +62,8 @@ export const JobInput = z.object({
   region: NonEmpty.optional(),
   remote: z.boolean().default(false),
   visaNote: z.string().default(''),
-  url: Url,
-  applyUrl: Url.optional(),
+  url: HttpUrl,
+  applyUrl: HttpUrl.optional(),
   salaryText: z.string().optional(),
   postedAt: IsoDate.optional(),
   minYears: z.number().int().min(0).max(40).optional(),
@@ -298,5 +300,7 @@ export const Rules = z.object({
     })
     .default({ weights: DEFAULT_WEIGHTS, shortlistAt: 4 }),
   followUpDays: z.number().int().min(1).default(10),
+  /** CVs and cover notes the daily search prepares per run; 0 means it only finds jobs. */
+  dailyCvs: z.number().int().min(0).max(10).default(4),
 });
 export type Rules = z.infer<typeof Rules>;

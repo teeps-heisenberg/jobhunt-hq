@@ -75,5 +75,6 @@ List the three files, the page count if rendered, and anything still marked as a
 
 Then give the user their next steps:
 - The `job-search` skill finds their first jobs. Offer to start it now.
+- If they want new jobs and ready CVs every day without asking, the "Every day" section of the `job-search` skill turns that on. It is off until they say yes.
 - `pnpm dev` opens their dashboard at http://localhost:3000.
 - The full walkthrough is always there: the Help page in the dashboard, `pnpm jh guide`, or asking you.

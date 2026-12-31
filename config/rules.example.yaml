@@ -32,3 +32,4 @@ sources:
 scoring:
   weights: {skills: 0.4, years: 0.2, location: 0.2, recency: 0.1, salary: 0.1}
 followUpDays: 10
+dailyCvs: 4                                       # CVs the daily search prepares per run; 0 = only find jobs

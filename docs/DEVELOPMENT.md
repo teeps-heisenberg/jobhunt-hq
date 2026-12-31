@@ -50,6 +50,7 @@ pnpm jh import-cv <file.docx|.pdf|.txt> [--out file.txt]
 pnpm jh doctor [--json]
 pnpm jh sources [--json]
 pnpm jh scout-brief <group> [--focus text] [--out file]
+pnpm jh daily-search [on|off|run] [--at HH:MM] [--tool claude|codex|grok] [--json]
 ```
 
 `add-jobs` accepts a JSON array of scout rows or `{jobs, rejected}`, validates them against `JobInput`, dedupes against the tracker and within the batch, scores each new row with the rules and `data/master.json`, and records a search run. Moving a job to `Applied` sets the follow-up date from `rules.followUpDays` unless `--follow-up` is given. Global options: `--db <path>` (or `JH_DB`), `--config-dir <dir>`, `--master <file>`.
@@ -74,6 +75,19 @@ pnpm jh scout-brief <group> [--focus text] [--out file]
 
 ## Search skill (`/job-search`)
 `.claude/skills/job-search/SKILL.md` fans out one `job-scout` subagent per source group. `pnpm jh sources` lists the groups (`bigTech`, `ats`, `remote`, `research`, `custom`) with their enabled state from `rules.sources`; `pnpm jh scout-brief <group>` writes `data/scout/<group>.md`, the brief every scout reads: where to look, the candidate summary, the rules in priority order with the recency cut-off date, every tracked role to skip, and the exact JSON output shape. Scouts return JSON only; `pnpm jh add-jobs` validates, dedupes, scores and stores it.
+
+## Daily search (`pnpm jh daily-search`)
+`packages/core/src/daily.ts`. `on` adds one entry to the user's own scheduler (Task Scheduler on Windows, launchd on Mac, cron on Linux) that starts `daily-search run` from `packages/core`. Nothing is scheduled until the user turns it on.
+
+Nobody watches these runs and they read untrusted pages, so the AI tool gets as little as possible: no shell, no file tools, no MCP servers, and an empty temporary folder to start in. It answers with text, and this package does everything else. One run:
+
+1. `skipClosed()` opens each New or Shortlisted posting without AI. Only a clear "gone" (404, 410, Greenhouse's `?error=true`) moves a job to Skipped.
+2. Each source group gets the same brief as a `job-scout`. `parseReply()` keeps the rows that pass `JobInput`, and `add-jobs` dedupes, scores and stores them as one search run.
+3. `prepareBest()` takes up to `rules.dailyCvs` Shortlisted jobs without files, best score first. For each one (`prepare.ts`): read the posting, write a variant and cover note, check every claim, fit the page limit, then the same `writeCv()` and `writePack()` as `jh tailor` and `jh pack`.
+
+**A call gets the web or the CV, never both** (`web` in `askTool()`), so a web page cannot make it send the CV anywhere. What the check does not clear goes back to the master's wording, an id it leaves out counts as not cleared, and without a check nothing is saved. An unusable answer counts towards `tries` (two per job); a failure of the AI tool itself, such as a usage limit, does not, and stops the rest until the next run. Keep it that way: do not add a flag that skips permissions, and do not let the AI tool run `pnpm jh` here.
+
+`TOOLS` holds the arguments per tool. They are fixed text; anything that varies goes through stdin or the prompt file, because npm's `.cmd` files on Windows pass arguments through `cmd.exe`. `data/daily-search.json` (git-ignored) keeps the time, the tool, its path, the `PATH` it was turned on with (schedulers start with a shorter one) and the last run. The jobs page reads it to say when the last search failed, or that the daily search exists if it was never used. `jh doctor` and the Help page show it too.
 
 ## Score skill (`/score-job`)
 `.claude/skills/score-job/SKILL.md` adds a pasted URL through `jh add-jobs` when needed, reads the posting against the rules with the hard blockers first, writes `data/scout/<id>.score.json` (why, gap, visa note, the posting's must-haves as it names them, minimum years, salary, posting date) and runs `pnpm jh score <id> --from <that file>`. The engine computes the number and suggests the status; the skill never sets a score by hand, and a disputed number is fixed by correcting the inputs or the rules.
