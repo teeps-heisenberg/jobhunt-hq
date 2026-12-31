@@ -125,6 +125,27 @@ describe('extractAtsRef', () => {
       'https://jobs.smartrecruiters.com/Acme/743999912345678-backend-engineer',
       { ats: 'smartrecruiters', board: 'acme', id: '743999912345678' },
     ],
+    [
+      'https://www.amazon.jobs/en/jobs/10628617/forward-deployed-engineer',
+      { ats: 'amazon', id: '10628617' },
+    ],
+    [
+      'https://www.google.com/about/careers/applications/jobs/results/124979413656707782-engineer',
+      { ats: 'google', id: '124979413656707782' },
+    ],
+    [
+      'https://apply.careers.microsoft.com/careers/job/1970393557138190',
+      { ats: 'microsoft', id: '1970393557138190' },
+    ],
+    [
+      'https://jobs.apple.com/en-gb/details/200609542-2114/engineer',
+      { ats: 'apple', id: '200609542-2114' },
+    ],
+    [
+      'https://explore.jobs.netflix.net/careers/job/790315167680',
+      { ats: 'netflix', id: '790315167680' },
+    ],
+    ['https://www.metacareers.com/jobs/123456/', { ats: 'meta', id: '123456' }],
   ])('parses %s', (url, expected) => {
     expect(extractAtsRef(url)).toEqual(expected);
   });
@@ -234,6 +255,29 @@ describe('findDuplicate', () => {
     expect(match?.reason).toBe('fuzzy-title');
     expect(match?.existingId).toBe('acme-back-end-engineer-lisbon');
     expect(match?.similarity).toBeGreaterThanOrEqual(0.85);
+  });
+
+  it('keeps two openings with their own ids apart when the titles name different work', () => {
+    const at = (id: number, role: string) => ({
+      company: 'Amazon',
+      role,
+      location: 'London, UK',
+      url: `https://www.amazon.jobs/en/jobs/${id}/x`,
+    });
+    const first = at(1, 'Forward Deployed Engineer, AWS Forward Deployed Engineering');
+    const model =
+      'Forward Deployed Engineer (Model Customization and Optimization), AWS Forward Deployed Engineering';
+    const { unique, duplicates } = dedupeJobs(
+      [
+        first,
+        at(2, model),
+        at(3, 'Forward Deployed Engineer (FDE), AWS Forward Deployed Engineering'),
+        at(2, 'Renamed'),
+      ],
+      [],
+    );
+    expect(unique.map((j) => j.url)).toEqual([first.url, at(2, model).url]);
+    expect(duplicates.map((d) => d.match.reason)).toEqual(['exact', 'ats-id']);
   });
 
   it('does not merge a different seniority in the same team', () => {

@@ -177,6 +177,8 @@ pnpm jh doctor
 - **The AI tool does not know the skill**: check that you opened the `jobhunt-hq` folder itself, not the folder around it. Then ask in plain words: "set up my profile".
 - **Port 3000 is already in use**: the dashboard or the demo is already running in another terminal. Use that one, or stop it with Ctrl+C.
 - **You only get Word files**: install LibreOffice, then ask for the CV again.
+- **Nothing is Shortlisted**: the search names the closest jobs and what they are missing. Add skills you really have to `data/master.json`, check your places and years in `config/rules.yaml`, or lower `scoring.shortlistAt` there. Then run `pnpm jh rescore` to score the same jobs again.
+- **The search mentions 404 pages**: those jobs have closed since the search engine saw them. The kit leaves them out.
 - **The daily search finds nothing or makes no CV**: run `pnpm jh daily-search` to see why. Most often the AI tool needs you to sign in again, or your plan's limit was reached.
 - **The form does not open**: install Google Chrome, and approve the `playwright` browser server when your AI tool asks.
 - **ChatGPT in the browser cannot do any of this**: a normal chat cannot reach your folder. Use Codex.

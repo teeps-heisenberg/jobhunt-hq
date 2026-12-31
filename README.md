@@ -138,6 +138,7 @@ pnpm jh import-cv <file>            CV text for /setup-profile
 pnpm jh sources                     source groups for /job-search
 pnpm jh scout-brief <group>         the brief one scout reads
 pnpm jh add-jobs <file.json>        validate, dedupe, score and insert scouted rows
+pnpm jh rescore                     score earlier search results again after an update or new rules
 pnpm jh daily-search [on|off|run]   find jobs and prepare CVs once a day (--at 08:00, --tool)
 pnpm jh list [filters]              table, json or ids
 pnpm jh show <id>                   one job with timeline and artifacts

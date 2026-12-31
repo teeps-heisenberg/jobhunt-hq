@@ -11,6 +11,7 @@ import { lintText, type Master, type VariantSpec } from '@jobhunt-hq/resume';
 import { z } from 'zod';
 
 import { replyJson } from './daily.js';
+import { extractAtsRef } from './dedupe.js';
 import { type Job, type Profile, type Rules } from './schema.js';
 
 const Text = z.string().trim();
@@ -434,8 +435,13 @@ export async function isGone(url: string, get: typeof fetch = fetch): Promise<bo
   try {
     const response = await get(url, { signal: AbortSignal.timeout(15_000) });
     await response.body?.cancel();
-    // Greenhouse sends closed jobs to the company's board with ?error=true.
-    const sentAway = /greenhouse\.io\/.*[?&]error=true/.test(response.url);
+    // Greenhouse and Workable send closed jobs to another page, without the job's id.
+    const ref = extractAtsRef(url);
+    const sentAway =
+      /(^|\.)(greenhouse\.io|workable\.com)$/.test(hostname) &&
+      ref !== undefined &&
+      Boolean(response.url) &&
+      !response.url.toLowerCase().includes(ref.id.toLowerCase());
     return response.status === 404 || response.status === 410 || sentAway;
   } catch {
     return false;

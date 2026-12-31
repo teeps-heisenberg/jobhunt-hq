@@ -301,7 +301,9 @@ async function main() {
     const drop = (companies) => async () => {
       const jobs = all.filter((j) => companies.includes(j.company));
       const name = `arrivals-${companies[0].split(' ')[0].toLowerCase()}.json`;
-      const commands = [['add-jobs', writeScout(name, { jobs }), '--focus', 'full stack']];
+      const commands = [
+        ['add-jobs', writeScout(name, { jobs }), '--no-link-check', '--focus', 'full stack'],
+      ];
       if (companies.includes('Juniper Learning')) {
         commands.push(['tailor', STAR, '--variant', variant, '--no-pdf']);
       }

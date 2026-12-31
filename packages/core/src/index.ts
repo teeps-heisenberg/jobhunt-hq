@@ -8,6 +8,7 @@ export * from './config.js';
 export * from './dedupe.js';
 export * from './scoring.js';
 export * from './search.js';
+export * from './feeds.js';
 export * from './screening.js';
 export * from './apply.js';
 export * from './contacts.js';

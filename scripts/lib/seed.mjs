@@ -81,7 +81,14 @@ export function seeder(root, dir) {
   const seed = ({ only } = {}) => {
     const data = exampleJobs();
     if (only) data.jobs = data.jobs.filter(only);
-    const added = jh('add-jobs', writeScout('jobs.json', data), '--focus', 'full stack', '--json');
+    const added = jh(
+      'add-jobs',
+      writeScout('jobs.json', data),
+      '--no-link-check',
+      '--focus',
+      'full stack',
+      '--json',
+    );
     const ids = new Map();
     JSON.parse(added).inserted.forEach((row, i) => ids.set(data.jobs[i].company, row.id));
 

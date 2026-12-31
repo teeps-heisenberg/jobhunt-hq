@@ -27,20 +27,21 @@ CI runs typecheck, lint, format check, unit tests and the Playwright fixture tes
 SQLite via Drizzle and better-sqlite3, at `data/jobhunt.db` (override with `JH_DB`). `openDb()` in `packages/core/src/db/client.ts` creates the file and applies the SQL migrations in `packages/core/drizzle/` on every open. Tables: `jobs`, `artifacts`, `events` (the audit trail), `searches`. Repository functions in `db/repo.ts` (`insertJobs`, `listJobs`, `setStatus`, `addNote`, `addArtifact`, `recordSearch`, `getStats`) validate every row with zod on the way out. After changing `db/tables.ts`, run `pnpm --filter @jobhunt-hq/core db:generate` and commit the new migration.
 
 ## Dedupe
-`packages/core/src/dedupe.ts` decides whether a scouted posting is already tracked, strongest evidence first: the same ATS job id (Greenhouse, Lever, Ashby, Workable, Workday, SmartRecruiters), the same normalised URL, the same normalised company + title + location, then a fuzzy title match at the same company and location (reposts with small wording changes). Seniority words never merge. The same title at the same company in another location is reported as a regional variant, not dropped. `makeJobId()` builds the `company-title-city` slug used as the tracker id.
+`packages/core/src/dedupe.ts` decides whether a scouted posting is already tracked, strongest evidence first: the same ATS job id (Greenhouse, Lever, Ashby, Workable, Workday, SmartRecruiters), the same normalised URL, the same normalised company + title + location, then a fuzzy title match at the same company and location (reposts with small wording changes). Google, Amazon, Microsoft, Apple, Netflix and Meta job ids count too. When both postings have ids from one site and the ids differ, they only merge if the titles name the same work, brackets included. Seniority words never merge. The same title at the same company in another location is reported as a regional variant, not dropped. `makeJobId()` builds the `company-title-city` slug used as the tracker id.
 
 ## Scoring
-`packages/core/src/scoring.ts` computes the number; the LLM writes the why and gap text. `findBlockers()` returns a reason for each hard blocker (years above `rules.experience.maxYearsBar`, excluded location, security clearance, citizenship or work authorisation the user lacks, a required language below professional level); any blocker means `Skipped` with score 0. Otherwise five factors (skills overlap with the master CV, years fit, location and visa, recency, salary against `rules.salary`) are weighted by `rules.scoring.weights` into a 0 to 5 score, and `rules.scoring.shortlistAt` (default 4) decides between `Shortlisted` and `New`. Every factor carries a one-line note so the dashboard can explain the number.
+`packages/core/src/scoring.ts` computes the number; the LLM writes the why and gap text. `findBlockers()` returns a reason for each hard blocker (years above `rules.experience.maxYearsBar`, excluded location, security clearance, citizenship or work authorisation the user lacks, a required language below professional level); any blocker means `Skipped` with score 0. Otherwise five factors (skills overlap with the master CV, where a general requirement such as "APIs" is met by any skill of that kind and lines that are not skills are left out, years fit, location and visa, recency, salary against `rules.salary`) are weighted by `rules.scoring.weights` into a 0 to 5 score, and `rules.scoring.shortlistAt` (default 4) decides between `Shortlisted` and `New`. Every factor carries a one-line note so the dashboard can explain the number.
 
 ## CLI (`pnpm jh`)
 Skills call these; nothing else writes to the database.
 
 ```
-pnpm jh add-jobs <file.json> [--focus text] [--dry-run] [--json]
+pnpm jh add-jobs <file.json> [--focus text] [--dry-run] [--no-link-check] [--json]
 pnpm jh list [--status S]... [--min-score N] [--company C] [--source S] [--batch B] [--due] [--limit N] [--format table|json|ids]
 pnpm jh set-status <id> <status> [--note text] [--follow-up YYYY-MM-DD]
 pnpm jh note <id> <text>
 pnpm jh score <id> [--from file.json] [--why text] [--gap text] [--visa-note text] [--min-years N] [--requirements "a, b"]
+pnpm jh rescore [--dry-run] [--json]
 pnpm jh show <id> [--json]
 pnpm jh tailor <id|generic> [--variant spec.json] [--no-pdf] [--json]
 pnpm jh pack <id> --from pack.json [--json]
@@ -53,7 +54,7 @@ pnpm jh scout-brief <group> [--focus text] [--out file]
 pnpm jh daily-search [on|off|run] [--at HH:MM] [--tool claude|codex|grok] [--json]
 ```
 
-`add-jobs` accepts a JSON array of scout rows or `{jobs, rejected}`, validates them against `JobInput`, dedupes against the tracker and within the batch, scores each new row with the rules and `data/master.json`, and records a search run. Moving a job to `Applied` sets the follow-up date from `rules.followUpDays` unless `--follow-up` is given. Global options: `--db <path>` (or `JH_DB`), `--config-dir <dir>`, `--master <file>`.
+`add-jobs` accepts a JSON array of scout rows or `{jobs, rejected}`, validates them against `JobInput`, dedupes against the tracker and within the batch, leaves out postings that are gone (`isGone()`; an error or a block counts as open), scores each new row with the rules and `data/master.json`, and records a search run. Moving a job to `Applied` sets the follow-up date from `rules.followUpDays` unless `--follow-up` is given. Global options: `--db <path>` (or `JH_DB`), `--config-dir <dir>`, `--master <file>`.
 
 ## Resume package
 `packages/resume` turns `data/master.json` into a tailored CV without inventing anything:
@@ -74,14 +75,14 @@ pnpm jh daily-search [on|off|run] [--at HH:MM] [--tool claude|codex|grok] [--jso
 `.claude/skills/setup-profile/SKILL.md` walks a new user from an existing CV to validated config: `pnpm jh import-cv <cv>` extracts the text (DOCX via the zip, PDF via pdf.js) into `data/imports/`, Claude drafts `data/master.json` from it without embellishing, interviews for what the CV does not hold, writes `config/profile.yaml` and `config/rules.yaml` from the examples, and `pnpm jh doctor` validates all three files, opens the database and checks for LibreOffice.
 
 ## Search skill (`/job-search`)
-`.claude/skills/job-search/SKILL.md` fans out one `job-scout` subagent per source group. `pnpm jh sources` lists the groups (`bigTech`, `ats`, `remote`, `research`, `custom`) with their enabled state from `rules.sources`; `pnpm jh scout-brief <group>` writes `data/scout/<group>.md`, the brief every scout reads: where to look, the candidate summary, the rules in priority order with the recency cut-off date, every tracked role to skip, and the exact JSON output shape. Scouts return JSON only; `pnpm jh add-jobs` validates, dedupes, scores and stores it.
+`.claude/skills/job-search/SKILL.md` fans out one `job-scout` subagent per source group. `pnpm jh sources` lists the groups (`bigTech`, `ats`, `remote`, `research`, `custom`) with their enabled state from `rules.sources`; `pnpm jh scout-brief <group>` writes `data/scout/<group>.md`, the brief every scout reads: where to look, the candidate summary, the rules in priority order with the recency cut-off date, every tracked role to skip, and the exact JSON output shape. Before that it runs `readFeeds()` (`feeds.ts`), which reads the public job lists of Amazon, Microsoft, Netflix, Stripe, Cloudflare, Databricks, himalayas.app and remoteok.com without AI and puts the postings that fit in the brief, so scouts do not have to guess addresses. Only target titles and places are sent. `BIG_TECH_ADDRESSES` in `search.ts` holds search addresses checked by hand; when a site moves, fix them there. Scouts return JSON only; `pnpm jh add-jobs` validates, dedupes, scores and stores it.
 
 ## Daily search (`pnpm jh daily-search`)
 `packages/core/src/daily.ts`. `on` adds one entry to the user's own scheduler (Task Scheduler on Windows, launchd on Mac, cron on Linux) that starts `daily-search run` from `packages/core`. Nothing is scheduled until the user turns it on.
 
 Nobody watches these runs and they read untrusted pages, so the AI tool gets as little as possible: no shell, no file tools, no MCP servers, and an empty temporary folder to start in. It answers with text, and this package does everything else. One run:
 
-1. `skipClosed()` opens each New or Shortlisted posting without AI. Only a clear "gone" (404, 410, Greenhouse's `?error=true`) moves a job to Skipped.
+1. `skipClosed()` opens each New or Shortlisted posting without AI. Only a clear "gone" (404, 410, or Greenhouse and Workable sending the visitor to a page without the job) moves a job to Skipped.
 2. Each source group gets the same brief as a `job-scout`. `parseReply()` keeps the rows that pass `JobInput`, and `add-jobs` dedupes, scores and stores them as one search run.
 3. `prepareBest()` takes up to `rules.dailyCvs` Shortlisted jobs without files, best score first. For each one (`prepare.ts`): read the posting, write a variant and cover note, check every claim, fit the page limit, then the same `writeCv()` and `writePack()` as `jh tailor` and `jh pack`.
 

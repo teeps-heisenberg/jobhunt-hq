@@ -38,8 +38,21 @@ beforeEach(() => {
   err = [];
 });
 
+/** Stands in for the internet: nothing answers unless a test says so. */
+let web: typeof fetch;
+beforeEach(() => {
+  web = () => Promise.reject(new Error('offline'));
+});
+
 const jh = (...argv: string[]) =>
-  run(argv, { out: (l) => out.push(l), err: (l) => err.push(l), cwd, env: {}, today: TODAY });
+  run(argv, {
+    out: (l) => out.push(l),
+    err: (l) => err.push(l),
+    cwd,
+    env: {},
+    today: TODAY,
+    fetch: web,
+  });
 
 const scoutRows = [
   {
@@ -104,7 +117,7 @@ describe('add-jobs', () => {
     const file = writeScout();
     expect(await jh('add-jobs', file, '--focus', 'full stack')).toBe(0);
     const text = out.join('\n');
-    expect(text).toContain('Inserted 2 of 3 (1 duplicates, 1 skipped by rules)');
+    expect(text).toContain('Inserted 2 of 3 (1 duplicates, 0 no longer open, 1 skipped by rules)');
     expect(text).toMatch(/acme-full-stack-engineer-eu\s+[45]\.\d\s+Shortlisted/);
     expect(text).toMatch(/globex-senior-platform-engineer-austin\s+0\.0\s+Skipped/);
     expect(text).toContain('Duplicates:');
@@ -330,7 +343,7 @@ describe('list, set-status, note, score', () => {
       postedAt: '2026-10-21',
       status: 'Shortlisted',
     });
-    expect(result.factors.skills.value).toBe(1);
+    expect(result.factors.skills.note).toBe('all 2 requirements matched');
     expect(result.factors.salary.value).toBe(1);
 
     writeFileSync(join(cwd, 'bad.json'), JSON.stringify({ minYears: 'three' }));
@@ -500,6 +513,76 @@ describe('show, import-cv, doctor', () => {
   });
 });
 
+describe('add-jobs link check and rescore', () => {
+  const closed = (async (url: string) => ({
+    status: url.includes('acme') ? 404 : 200,
+    url,
+    body: null,
+  })) as unknown as typeof fetch;
+
+  it('leaves out postings that are gone, unless told not to look', async () => {
+    web = closed;
+    const file = writeScout('two.json', scoutRows.slice(0, 2));
+    expect(await jh('add-jobs', file, '--dry-run', '--no-link-check', '--json')).toBe(0);
+    expect(JSON.parse(out.join('\n'))).toMatchObject({ gone: [], inserted: [{}, {}] });
+    out = [];
+    expect(await jh('add-jobs', file)).toBe(0);
+    expect(out.join('\n')).toContain('Not added, the posting is no longer open:');
+    expect(out.join('\n')).toContain('  Acme: Full Stack Engineer');
+    out = [];
+    await jh('list', '--format', 'ids');
+    expect(out.join('\n')).not.toContain('acme');
+  });
+
+  it('says what came closest when nothing is shortlisted', async () => {
+    const row = { ...scoutRows[0], keyRequirements: ['Rust', 'Kubernetes', 'React'] };
+    await jh('add-jobs', writeScout('one.json', [row]));
+    expect(out.join('\n')).toMatch(
+      /None reached 4, .*Closest:\n {2}3\.\d Acme: Full Stack Engineer: 1\/3 matched; missing: Rust, Kubernetes/,
+    );
+  });
+
+  it('scores saved search results again and keeps what the user decided', async () => {
+    mkdirSync(join(cwd, 'data/scout'), { recursive: true });
+    const row = (n: number, more = {}) => ({
+      ...scoutRows[0],
+      company: `Acme ${n}`,
+      url: `https://acme${n}.example/jobs/${n}`,
+      keyRequirements: ['Rust', 'Go', 'Scala'],
+      ...more,
+    });
+    await jh('add-jobs', writeScout('old.json', [row(1), row(2), row(3), row(4)]));
+    const now = ['TypeScript', 'React', 'PostgreSQL'];
+    writeScout(
+      'data/scout/ats.result.json',
+      [1, 2, 3].map((n) => row(n, { keyRequirements: now })),
+    );
+    writeFileSync(join(cwd, 'data/scout/broken.result.json'), '{');
+    await jh('set-status', 'acme-2-full-stack-engineer-eu', 'Skipped');
+    await jh('set-status', 'acme-3-full-stack-engineer-eu', 'Applied');
+    out = [];
+    expect(await jh('rescore')).toBe(0);
+    expect(out.join('\n')).toContain('Scored 2 jobs again, 2 changed.');
+    expect(out.join('\n')).toMatch(/acme-1-\S+\s+\d\.\d > 4\.\d\s+New > Shortlisted/);
+    expect(out.join('\n')).toContain('1 left as they were');
+    expect(err.join('\n')).toContain('broken.result.json left out');
+    out = [];
+    await jh('list', '--json');
+    const status = Object.fromEntries(
+      (JSON.parse(out.join('\n')) as Array<{ company: string; status: string }>).map((j) => [
+        j.company,
+        j.status,
+      ]),
+    );
+    expect(status).toEqual({
+      'Acme 1': 'Shortlisted',
+      'Acme 2': 'Skipped',
+      'Acme 3': 'Applied',
+      'Acme 4': 'New',
+    });
+  });
+});
+
 describe('sources and scout-brief', () => {
   it('lists source groups from rules', async () => {
     expect(await jh('sources')).toBe(0);
@@ -529,7 +612,9 @@ describe('sources and scout-brief', () => {
     out = [];
     expect(await jh('scout-brief', 'BigTech', '--out', 'brief.md', '--json')).toBe(0);
     expect(JSON.parse(out.join('\n'))).toMatchObject({ group: 'bigTech', tracked: 1 });
-    expect(readFileSync(join(cwd, 'brief.md'), 'utf8')).toContain('careers.google.com');
+    expect(readFileSync(join(cwd, 'brief.md'), 'utf8')).toContain(
+      'google.com/about/careers/applications/jobs/results',
+    );
 
     expect(await jh('scout-brief', 'linkedin')).toBe(2);
     expect(err.at(-1)).toMatch(/Groups: bigTech, ats, remote, research, custom/);

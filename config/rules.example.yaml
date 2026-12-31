@@ -1,7 +1,7 @@
 # Copy to config/rules.yaml (git-ignored) and adjust.
 locations:
   remoteFrom: [Portugal, EU]                      # remote roles you can take
-  relocate: [London, Dublin, Amsterdam, Berlin, Toronto]
+  relocate: [London, Dublin, Amsterdam, Berlin, Toronto]  # on-site or hybrid; add your own city if you want jobs there
   exclude: [India]                                # e.g. visa not realistic
 visa:
   needsSponsorshipOutside: [EU]

@@ -128,7 +128,13 @@ describe('isGone', () => {
     const offline = (async () => Promise.reject(new Error('offline'))) as unknown as typeof fetch;
     expect(await isGone(url, offline)).toBe(false);
     const board = 'https://boards.greenhouse.io/acme?error=true';
-    expect(await isGone(url, site(200, board))).toBe(true);
+    const closed = 'https://boards.greenhouse.io/acme/jobs/111';
+    expect(await isGone(closed, site(200, board))).toBe(true);
+    expect(await isGone(closed, site(200, 'https://acme.com/careers'))).toBe(true);
+    expect(await isGone(closed, site(200, 'https://acme.com/careers?gh_jid=111'))).toBe(false);
+    const workable = 'https://apply.workable.com/acme/j/AB12CD34EF/';
+    expect(await isGone(workable, site(200, 'https://apply.workable.com/oops'))).toBe(true);
+    expect(await isGone(workable, site(200, workable))).toBe(false);
   });
 
   it('never calls an address on the user own network', async () => {

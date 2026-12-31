@@ -51,7 +51,7 @@ Profile (`config/profile.yaml`, see `config/profile.example.yaml`):
 - neverClaim: things they do not want claimed even if a posting asks (e.g. "Kubernetes in production")
 
 Rules (`config/rules.yaml`, see `config/rules.example.yaml`):
-- locations.remoteFrom: where they can take remote roles; locations.relocate: cities they would move to; locations.exclude
+- locations.remoteFrom: where they can take remote roles; locations.relocate: cities they would work on site in, including their own city if they want jobs there; locations.exclude
 - visa.needsSponsorshipOutside: blocs where they do not need sponsorship (e.g. `[EU]`)
 - experience.maxYearsBar: skip roles asking for more than this
 - hardBlockers.languagesRequired: languages that block a role when fluency is required

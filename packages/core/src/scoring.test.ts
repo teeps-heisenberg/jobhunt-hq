@@ -120,6 +120,8 @@ describe('findBlockers', () => {
   it('does not block a citizenship rule the user satisfies', () => {
     expect(blockers({ visaNote: 'EU citizens only, no sponsorship' })).toEqual([]);
     expect(blockers({ visaNote: 'Must have the right to work in Portugal' })).toEqual([]);
+    const listed = 'Must be authorized to work in a listed country (Portugal qualifies)';
+    expect(blockers({ visaNote: listed })).toEqual([]);
   });
 
   it('does not read silence about sponsorship as a refusal', () => {
@@ -217,6 +219,43 @@ describe('scoreJob', () => {
     expect(result.factors.years.value).toBeCloseTo(0.75);
     expect(result.status).toBe('New');
     expect(result.score).toBeLessThan(4);
+  });
+
+  it('matches general requirements and other spellings to the skills the user has', () => {
+    const mine = ['React', 'Node.js', 'REST', 'OpenAI API', 'PostgreSQL', 'Tailwind CSS', 'AWS'];
+    const factor = (...keyRequirements: string[]) =>
+      score({ keyRequirements }, { candidateSkills: mine }).factors.skills;
+    expect(factor('APIs', 'LLMs and agent frameworks', 'Postgres', 'CSS', 'NodeJS').value).toBe(1);
+    expect(factor('Full-stack', 'Back-end', 'Cloud platforms', 'SQL', 'ReactJS').value).toBe(1);
+    expect(factor('Java', 'Kubernetes', 'C++', 'Machine learning').value).toBe(0);
+  });
+
+  it('leaves out lines that are not a skill, and is careful when few are left', () => {
+    const skillsOf = (...keyRequirements: string[]) => score({ keyRequirements }).factors.skills;
+    expect(
+      skillsOf(
+        'TypeScript',
+        'React',
+        'Rust',
+        '3 years of web work',
+        '50% travel',
+        'Strong English',
+      ),
+    ).toEqual({ value: 2 / 3, note: '2/3 matched; missing: Rust' });
+    expect(skillsOf('TypeScript').value).toBeCloseTo(2 / 3);
+    expect(skillsOf('Rust').value).toBeCloseTo(1 / 3);
+    expect(skillsOf('No years stated').value).toBe(0.5);
+  });
+
+  it('gives full marks for on-site work in the city the user lives in', () => {
+    const home = Rules.parse({ ...rawRules, locations: { relocate: ['Portugal', 'London'] } });
+    const at = (location: string) => score({ location, remote: false }, { rules: home });
+    expect(at('Lisbon, Portugal').factors.location).toEqual({
+      value: 1,
+      note: 'in Lisbon, where you live',
+    });
+    expect(at('Porto, Portugal').factors.location.value).toBe(0.85);
+    expect(at('London, UK').factors.location.value).toBe(0.6);
   });
 
   it('decays recency inside the window and floors it outside', () => {

@@ -174,6 +174,14 @@ function expandRegion(name: string): Set<string> {
   return out;
 }
 
+function isCountry(name: string): boolean {
+  const n = tokensOf(name).join(' ');
+  return (
+    Object.values(CITY_COUNTRY).includes(n) ||
+    Object.values(BLOCS).some((bloc) => bloc.aliases.includes(n) || bloc.members.includes(n))
+  );
+}
+
 function intersects(a: Set<string>, b: Iterable<string>): boolean {
   for (const x of b) if (a.has(x)) return true;
   return false;
@@ -183,6 +191,8 @@ export type LocationFit = 'remote' | 'relocate' | 'excluded' | 'unknown';
 
 export interface LocationAssessment {
   fit: LocationFit;
+  /** On-site in the city the user already lives in. */
+  home?: boolean;
   needsSponsorship: boolean;
   note: string;
 }
@@ -218,6 +228,12 @@ export function assessLocation(
   }
 
   if (matchesAny(rules.locations.relocate)) {
+    const [city = ''] = profile.contact.location.split(',');
+    // A country on its own is not a city: someone in "Portugal" may still have to move.
+    if (canWorkThere && mentions(job.location, city) && !isCountry(city)) {
+      const note = `in ${city.trim()}, where you live`;
+      return { fit: 'relocate', home: true, needsSponsorship: false, note };
+    }
     return {
       fit: 'relocate',
       needsSponsorship: !canWorkThere,
@@ -345,7 +361,8 @@ export function findBlockers(input: ScoreInput): string[] {
     const skipPhrases = [...rules.visa.skipIf, ...CITIZENSHIP_PATTERNS];
     const stated = text.replace(SILENT_ON_SPONSORSHIP, '');
     if (skipPhrases.some((p) => mentions(stated, p))) {
-      const places = placesOf(text);
+      // Brackets are dropped from job locations, but here they can hold the answer.
+      const places = placesOf(text.replace(/[()]/g, ' '));
       const covered = intersects(places, citizenPlaces);
       const remoteOk = location.fit === 'remote' && !location.needsSponsorship && covered;
       if (!covered || (!remoteOk && location.needsSponsorship)) {
@@ -376,21 +393,121 @@ export function findBlockers(input: ScoreInput): string[] {
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
+/** Other spellings of the same skill, longest first where one contains another. */
+const SPELLINGS: Array<[RegExp, string]> = [
+  [/c\+\+/g, 'cpp'],
+  [/c#/g, 'csharp'],
+  [/\.net\b/g, ' dotnet'],
+  [/\breact[ .]?js\b/g, 'react'],
+  [/\b(node|next|vue|express|nest)[ .]?js\b/g, '$1js'],
+  [/\bnode\b/g, 'nodejs'],
+  [/\bjs\b/g, 'javascript'],
+  [/\bts\b/g, 'typescript'],
+  [/\bpostgres\b/g, 'postgresql'],
+  [/\bk8s\b/g, 'kubernetes'],
+  [/\bgolang\b/g, 'go'],
+  [/\bamazon web services\b/g, 'aws'],
+  [/\bgoogle cloud(?: platform)?\b/g, 'gcp'],
+  [/\bfront[ -]?end\b/g, 'frontend'],
+  [/\bback[ -]?end\b/g, 'backend'],
+  [/\bfull[ -]?stack\b/g, 'fullstack'],
+];
+
+function skillText(s: string): string {
+  let text = s.toLowerCase();
+  for (const [from, to] of SPELLINGS) text = text.replace(from, to);
+  return ` ${tokensOf(text).join(' ')} `;
+}
+
+/** A posting that asks for something general is met by any skill of that kind. */
+const FRONTEND = 'react nextjs vue vuejs angular svelte frontend';
+const BACKEND =
+  'nodejs nestjs expressjs django fastapi flask spring rails laravel dotnet go java backend';
+const SKILL_KINDS: Array<{ asks: string[]; met: string[] }> = [
+  {
+    asks: ['api', 'apis', 'integrations', 'integration', 'web services'],
+    met: 'api apis rest graphql grpc fastapi nestjs expressjs webhooks openapi'.split(' '),
+  },
+  {
+    asks: [
+      'llm',
+      'llms',
+      'large language models',
+      'genai',
+      'generative ai',
+      'agents',
+      'agentic',
+    ].concat([
+      'ai agent',
+      'agent frameworks',
+      'prompting',
+      'prompt engineering',
+      'language models',
+    ]),
+    met: [
+      'llm',
+      'llms',
+      'openai',
+      'anthropic',
+      'claude',
+      'gemini',
+      'rag',
+      'langchain',
+      'langgraph',
+    ].concat(['llamaindex', 'prompt engineering', 'ai agents', 'mcp', 'bedrock', 'hugging face']),
+  },
+  { asks: ['cloud'], met: ['aws', 'gcp', 'azure', 'cloud'] },
+  { asks: ['css'], met: ['tailwind', 'sass', 'scss', 'css'] },
+  { asks: ['javascript'], met: ['typescript'] },
+  { asks: ['frontend'], met: FRONTEND.split(' ') },
+  { asks: ['backend'], met: BACKEND.split(' ') },
+  {
+    asks: ['sql', 'database', 'databases', 'relational databases'],
+    met: ['sql', 'postgresql', 'mysql', 'mariadb', 'sqlite', 'sql server', 'oracle'],
+  },
+  { asks: ['containers', 'containerization', 'containerisation'], met: ['docker', 'kubernetes'] },
+  { asks: ['ci cd'], met: ['ci', 'cd', 'github actions', 'jenkins', 'gitlab ci', 'circleci'] },
+  {
+    asks: ['automated testing', 'unit testing', 'testing'],
+    met: ['tdd', 'jest', 'vitest', 'pytest', 'playwright', 'cypress', 'testing'],
+  },
+];
+
+/** Lines that are not a skill: years have their own factor, and nobody lists travel on a CV. */
+const NOT_A_SKILL =
+  /\b(?:years?|yrs?|travel|degree|bachelor|bsc|msc|masters?|phd|graduat\w+|english|communicat\w+|stakeholders?|customer|client|consult\w*|motivated|self|on call|office|level|track record|ownership)\b/;
+
+/** With fewer skills than this in the posting, a full or empty match says little. */
+const ENOUGH_SKILLS = 3;
+
 function skillsFactor(requirements: string[], skills: readonly string[]): Factor {
   if (requirements.length === 0) return { value: 0.5, note: 'no key requirements listed' };
-  const skillTokens = skills.map((s) => tokensOf(s).join(' ')).filter(Boolean);
+  const mine = skills.map(skillText).filter((s) => s.trim());
+  const has = (text: string, words: string[]) => words.some((w) => text.includes(` ${w} `));
+  const kinds = SKILL_KINDS.filter((kind) => mine.some((skill) => has(skill, kind.met)));
+  const fullStack =
+    mine.some((s) => has(s, ['fullstack', ...FRONTEND.split(' ')])) &&
+    mine.some((s) => has(s, ['fullstack', ...BACKEND.split(' ')]));
+
   const matched: string[] = [];
   const missing: string[] = [];
-  for (const req of requirements) {
-    const r = ` ${tokensOf(req).join(' ')} `;
-    const hit = skillTokens.some((s) => r.includes(` ${s} `));
-    (hit ? matched : missing).push(req);
+  for (const requirement of requirements) {
+    const text = skillText(requirement);
+    const hit =
+      mine.some((skill) => text.includes(skill)) ||
+      kinds.some((kind) => has(text, kind.asks)) ||
+      (fullStack && has(text, ['fullstack']));
+    if (hit) matched.push(requirement);
+    else if (!NOT_A_SKILL.test(text)) missing.push(requirement);
   }
-  const value = matched.length / requirements.length;
+  const total = matched.length + missing.length;
+  if (total === 0) return { value: 0.5, note: 'no skills among the key requirements' };
+  const unknown = Math.max(0, ENOUGH_SKILLS - total);
+  const value = (matched.length + unknown * 0.5) / (total + unknown);
   const note =
     missing.length === 0
-      ? `all ${requirements.length} requirements matched`
-      : `${matched.length}/${requirements.length} matched; missing: ${missing.join(', ')}`;
+      ? `all ${total} requirements matched`
+      : `${matched.length}/${total} matched; missing: ${missing.join(', ')}`;
   return { value, note };
 }
 
@@ -407,7 +524,7 @@ function locationFactor(a: LocationAssessment): Factor {
     case 'remote':
       return { value: 1, note: a.note };
     case 'relocate':
-      return { value: a.needsSponsorship ? 0.6 : 0.85, note: a.note };
+      return { value: a.home ? 1 : a.needsSponsorship ? 0.6 : 0.85, note: a.note };
     case 'excluded':
       return { value: 0, note: a.note };
     default:

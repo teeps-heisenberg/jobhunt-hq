@@ -7,6 +7,9 @@
  *   3. same normalised company + title + location (exact after normalisation)
  *   4. same company + location and a fuzzy title match (reposts with small wording changes)
  *
+ * When both postings carry a job id from the same site and the ids differ, 3 and 4 only count if
+ * the titles name the same job: "Engineer (Payments)" and "Engineer" are two openings.
+ *
  * Same company + same title in a different location is a regional variant: it is kept
  * (you may want to apply to one region only) but reported so the user can decide.
  */
@@ -227,11 +230,36 @@ export function normalizeUrl(input: string): string {
 }
 
 export interface AtsRef {
-  ats: 'greenhouse' | 'lever' | 'ashby' | 'workable' | 'workday' | 'smartrecruiters';
+  ats:
+    | 'greenhouse'
+    | 'lever'
+    | 'ashby'
+    | 'workable'
+    | 'workday'
+    | 'smartrecruiters'
+    | 'amazon'
+    | 'google'
+    | 'microsoft'
+    | 'apple'
+    | 'netflix'
+    | 'meta';
   /** Board or tenant slug when the URL carries one. */
   board?: string | undefined;
   id: string;
 }
+
+/** Careers sites with their own job ids. The first group of each pattern is the id. */
+const CAREERS_SITES: Array<[AtsRef['ats'], RegExp]> = [
+  ['amazon', /^amazon\.jobs\/(?:[\w-]+\/)?jobs\/(\d+)/],
+  [
+    'google',
+    /^(?:google\.com\/about\/careers\/applications|careers\.google\.com)\/jobs\/results\/(\d+)/,
+  ],
+  ['microsoft', /^(?:apply|jobs)\.careers\.microsoft\.com\/(?:.*\/)?job\/(\d+)/],
+  ['apple', /^jobs\.apple\.com\/(?:[\w-]+\/)?details\/([\d-]+)/],
+  ['netflix', /^(?:explore\.)?jobs\.netflix\.(?:net|com)\/(?:careers\/job|jobs)\/(\d+)/],
+  ['meta', /^metacareers\.com\/(?:v2\/)?(?:jobs|profile\/job_details)\/(\d+)/],
+];
 
 /** Pulls the ATS and job id out of a URL, or undefined for careers pages we do not know. */
 export function extractAtsRef(input: string): AtsRef | undefined {
@@ -286,6 +314,11 @@ export function extractAtsRef(input: string): AtsRef | undefined {
   if (host === 'jobs.smartrecruiters.com') {
     const m = /^(\d{6,})/.exec(parts[1] ?? '');
     if (parts[0] && m) return { ats: 'smartrecruiters', board: lower(parts[0]), id: m[1]! };
+  }
+
+  for (const [ats, pattern] of CAREERS_SITES) {
+    const id = pattern.exec(`${host}${url.pathname}`)?.[1];
+    if (id) return { ats, id };
   }
 
   return undefined;
@@ -371,6 +404,35 @@ function candidateUrls(c: Candidate): string[] {
   return [c.url, c.applyUrl].filter((u): u is string => Boolean(u));
 }
 
+/** Words that do not tell one opening from another. */
+const GENERIC_WORDS = new Set(
+  'software engineer engineering the and of for in at team role position new full part time permanent contract fixed term all levels f m d w x'.split(
+    ' ',
+  ),
+);
+
+/** The words that set a title apart, brackets included, without places, ids and abbreviations. */
+function tellingWords(title: string): Set<string> {
+  const tokens = normalizeTitle(title.replace(/[()[\]]/g, ' ')).split(' ');
+  const initials = tokens.map((t) => t[0]).join('');
+  return new Set(
+    tokens.filter(
+      (t) =>
+        !GENERIC_WORDS.has(t) &&
+        !LOCATION_NOISE.has(t) &&
+        !(t.length > 2 && initials.includes(t)) && // "(FDE)" after Forward Deployed Engineer
+        !/^\d+$/.test(t),
+    ),
+  );
+}
+
+/** Two ids on one site, and titles that name different work: two openings, not a repost. */
+function areSeparateOpenings(a: AtsRef[], b: AtsRef | undefined, titles: [string, string]) {
+  if (!b || !a.some((ref) => ref.ats === b.ats && ref.id !== b.id)) return false;
+  const [one, two] = titles.map(tellingWords) as [Set<string>, Set<string>];
+  return one.size !== two.size || [...one].some((word) => !two.has(word));
+}
+
 /** Finds the tracked job a candidate duplicates, if any. */
 export function findDuplicate(
   candidate: Candidate,
@@ -378,18 +440,16 @@ export function findDuplicate(
   options: DedupeOptions = {},
 ): DuplicateMatch | undefined {
   const threshold = options.fuzzyThreshold ?? DEFAULT_THRESHOLD;
-  const candAts = new Set(
-    candidateUrls(candidate)
-      .map((u) => atsKey(extractAtsRef(u)))
-      .filter((k): k is string => Boolean(k)),
-  );
+  const candRefs = candidateUrls(candidate).flatMap((u) => extractAtsRef(u) ?? []);
+  const candAts = new Set(candRefs.map(atsKey));
   const candUrls = new Set(candidateUrls(candidate).map(normalizeUrl));
   const company = normalizeCompany(candidate.company);
   const title = normalizeTitle(candidate.role);
 
   let best: DuplicateMatch | undefined;
   for (const job of existing) {
-    const jobAts = atsKey(extractAtsRef(job.url));
+    const jobRef = extractAtsRef(job.url);
+    const jobAts = atsKey(jobRef);
     if (jobAts && candAts.has(jobAts))
       return { existingId: job.id, reason: 'ats-id', similarity: 1 };
     if (candUrls.has(normalizeUrl(job.url)))
@@ -397,6 +457,7 @@ export function findDuplicate(
 
     if (normalizeCompany(job.company) !== company) continue;
     if (!sameLocation(job.location, candidate.location)) continue;
+    if (areSeparateOpenings(candRefs, jobRef, [candidate.role, job.role])) continue;
 
     if (normalizeTitle(job.role) === title) {
       best = { existingId: job.id, reason: 'exact', similarity: 1 };

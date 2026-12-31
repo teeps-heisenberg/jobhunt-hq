@@ -2,7 +2,15 @@
  * `pnpm jh <command>`: the deterministic side of JobHunt HQ.
  * `run()` is pure with respect to process state so tests can drive it with a temp database.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -77,7 +85,7 @@ import {
   setStatus,
   updateJob,
 } from '../db/repo.js';
-import { dedupeJobs, makeJobId } from '../dedupe.js';
+import { dedupeJobs, findDuplicate, makeJobId } from '../dedupe.js';
 import {
   applyCheck,
   checkPrompt,
@@ -99,6 +107,7 @@ import {
 } from '../schema.js';
 import { findBlockers, scoreJob } from '../scoring.js';
 import { standardScreening } from '../screening.js';
+import { readFeeds } from '../feeds.js';
 import { scoutBrief, sourceGroups } from '../search.js';
 import { checkSetup, DAILY_CHECK, readGuide } from '../setup.js';
 import { csv, table, truncate } from './format.js';
@@ -121,13 +130,16 @@ export const USAGE = `jh: JobHunt HQ CLI
 Usage: jh <command> [options]
 
 Commands
-  add-jobs <file.json>       validate, dedupe, score and insert scouted jobs
+  add-jobs <file.json>       validate, dedupe, score and insert scouted jobs; leaves out
+                             postings that are gone (--no-link-check to keep them)
   list                       list tracked jobs (--status, --min-score, --company, --source,
                              --batch, --due, --limit, --format table|json|ids)
   set-status <id> <status>   change status (--note, --follow-up YYYY-MM-DD)
   note <id> <text>           add a dated note
   score <id>                 store why/gap text and re-score (--from file.json, or --why,
                              --gap, --visa-note, --min-years, --requirements "a, b")
+  rescore                    score jobs from earlier searches again, after an update of the
+                             kit or a change to your rules or master CV
   show <id>                  one job with its events and artifacts
   tailor <id|generic>        render the CV for a job: DOCX, PDF, page check, style lint
                              (--variant spec.json, --no-pdf)
@@ -172,6 +184,7 @@ const GLOBAL_OPTIONS = {
   'config-dir': { type: 'string' },
   master: { type: 'string' },
   'dry-run': { type: 'boolean', default: false },
+  'no-link-check': { type: 'boolean', default: false },
   json: { type: 'boolean', default: false },
   help: { type: 'boolean', short: 'h', default: false },
   // per command
@@ -289,6 +302,7 @@ const COMMANDS: Record<string, Handler> = {
   'set-status': setStatusCmd,
   note,
   score,
+  rescore,
   show,
   tailor,
   pack,
@@ -388,7 +402,7 @@ function readScoutFile(path: string): ScoutOutput {
   return result.data;
 }
 
-function addJobs(ctx: Ctx): void {
+async function addJobs(ctx: Ctx): Promise<void> {
   const file = ctx.positionals[0];
   if (!file) throw new CliError('Usage: jh add-jobs <file.json>', 2);
   const scout = readScoutFile(resolve(ctx.cwd, file));
@@ -401,16 +415,24 @@ function addJobs(ctx: Ctx): void {
   const { db } = ctx.tracker();
   const existing = listJobKeys(db);
   const deduped = dedupeJobs(scout.jobs, existing);
+  const gone = ctx.values['no-link-check']
+    ? new Set<string>()
+    : await findGone(
+        deduped.unique.map((job) => job.url),
+        ctx.io.fetch,
+      );
   const taken = new Set(existing.map((j) => j.id));
   const at = nowIso(ctx.today);
 
   const rows: NewJob[] = [];
+  const skillNotes = new Map<string, string>();
   const skipped: Array<{ input: JobInput; blockers: string[] }> = [];
   // dedupeJobs names earlier rows of the same batch `batch:<index>`; map those to real ids.
   const assigned = new Map<number, string>();
   const realId = (id: string) =>
     id.startsWith('batch:') ? (assigned.get(Number(id.slice(6))) ?? id) : id;
   for (const input of deduped.unique) {
+    if (gone.has(input.url)) continue;
     const result = scoreJob({
       job: input,
       profile,
@@ -420,6 +442,7 @@ function addJobs(ctx: Ctx): void {
     });
     const id = makeJobId(input, taken);
     taken.add(id);
+    skillNotes.set(id, result.factors.skills.note);
     assigned.set(scout.jobs.indexOf(input), id);
     rows.push({
       id,
@@ -454,7 +477,7 @@ function addJobs(ctx: Ctx): void {
         sources: [...new Set(scout.jobs.map((j) => j.source))],
         found: scout.jobs.length,
         new: rows.length - skipped.length,
-        skipped: deduped.duplicates.length + skipped.length,
+        skipped: deduped.duplicates.length + skipped.length + gone.size,
       },
       at,
     );
@@ -474,6 +497,7 @@ function addJobs(ctx: Ctx): void {
       of: v.variants.map((x) => realId(x.existingId)),
     })),
     skipped: skipped.map((s) => ({ url: s.input.url, blockers: s.blockers })),
+    gone: [...gone],
     rejectedByScout: scout.rejected,
   };
 
@@ -484,7 +508,7 @@ function addJobs(ctx: Ctx): void {
 
   const verb = ctx.values['dry-run'] ? 'Would insert' : 'Inserted';
   ctx.io.out(
-    `${verb} ${rows.length} of ${scout.jobs.length} (${deduped.duplicates.length} duplicates, ${skipped.length} skipped by rules)`,
+    `${verb} ${rows.length} of ${scout.jobs.length} (${deduped.duplicates.length} duplicates, ${gone.size} no longer open, ${skipped.length} skipped by rules)`,
   );
   if (rows.length) {
     const inserted = rows.map((r) => [
@@ -497,6 +521,21 @@ function addJobs(ctx: Ctx): void {
     ]);
     ctx.io.out('');
     ctx.io.out(table(['id', 'score', 'status', 'company', 'role', 'location'], inserted));
+  }
+  const open = rows.filter((r) => r.status === 'New').sort((a, b) => b.score! - a.score!);
+  if (open.length && !rows.some((r) => r.status === 'Shortlisted')) {
+    ctx.io.out('');
+    ctx.io.out(
+      `None reached ${rules.scoring.shortlistAt}, the score for Shortlisted (rules.scoring.shortlistAt). Closest:`,
+    );
+    for (const r of open.slice(0, 3))
+      ctx.io.out(`  ${r.score!.toFixed(1)} ${r.company}: ${r.role}: ${skillNotes.get(r.id!)}`);
+  }
+  if (gone.size) {
+    ctx.io.out('');
+    ctx.io.out('Not added, the posting is no longer open:');
+    for (const j of deduped.unique.filter((j) => gone.has(j.url)))
+      ctx.io.out(`  ${j.company}: ${j.role}`);
   }
   if (deduped.duplicates.length) {
     ctx.io.out('');
@@ -719,6 +758,65 @@ function score(ctx: Ctx): void {
   for (const b of result.blockers) ctx.io.out(`  blocker: ${b}`);
 }
 
+/**
+ * Scores tracked jobs again from the saved search files. A status the user or the closed-posting
+ * check set stays; so does text that `jh score` wrote.
+ */
+function rescore(ctx: Ctx): void {
+  const { profile, rules } = loadRulesAndProfile(ctx);
+  const candidateSkills =
+    loadCandidateSkills(resolve(ctx.cwd, ctx.values.master ?? 'data/master.json')) ?? [];
+  const { db } = ctx.tracker();
+  const dir = resolve(ctx.cwd, 'data', 'scout');
+  const files = existsSync(dir) ? readdirSync(dir) : [];
+  const saved: JobInput[] = [];
+  for (const file of files.filter((f) => f.endsWith('.result.json') || f === 'manual.json')) {
+    try {
+      saved.push(...readScoutFile(join(dir, file)).jobs);
+    } catch (error) {
+      ctx.io.err(`warning: ${file} left out: ${message(error)}`);
+    }
+  }
+
+  const open = listJobs(db, { status: ['New', 'Shortlisted', 'Skipped'] });
+  const changed: string[][] = [];
+  let checked = 0;
+  for (const job of open) {
+    const row = saved.find((r) => {
+      const reason = findDuplicate(r, [job])?.reason;
+      return reason === 'url' || reason === 'ats-id';
+    });
+    // `jh score` read the posting more closely than the search did, so leave its result alone.
+    if (!row || existsSync(join(dir, `${job.id}.score.json`))) continue;
+    checked += 1;
+    const result = scoreJob({ job: row, profile, rules, candidateSkills, today: ctx.today });
+    const moved = listEvents(db, job.id).some((event) => event.type === 'status_change');
+    const status = moved ? job.status : result.status;
+    if (job.score === result.score && job.status === status) continue;
+    changed.push([
+      job.id,
+      `${job.score.toFixed(1)} > ${result.score.toFixed(1)}`,
+      job.status === status ? status : `${job.status} > ${status}`,
+    ]);
+    if (ctx.values['dry-run']) continue;
+    const gaps = [row.gap, ...result.blockers].filter(Boolean).join(' | ');
+    updateJob(db, job.id, { score: result.score, status, gaps }, nowIso(ctx.today));
+  }
+
+  const left = open.length - checked;
+  if (ctx.values.json) {
+    ctx.io.out(JSON.stringify({ checked, changed: changed.map(([id]) => id), left }, null, 2));
+    return;
+  }
+  ctx.io.out(`Scored ${checked} job${checked === 1 ? '' : 's'} again, ${changed.length} changed.`);
+  if (changed.length) ctx.io.out(table(['id', 'score', 'status'], changed));
+  if (left) {
+    ctx.io.out(
+      `${left} left as they were: no saved search result, or already scored one by one. Use the score-job skill for those.`,
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // stats, export-csv
 // ---------------------------------------------------------------------------
@@ -927,7 +1025,7 @@ function sources(ctx: Ctx): void {
   );
 }
 
-function scoutBriefCmd(ctx: Ctx): void {
+async function scoutBriefCmd(ctx: Ctx): Promise<void> {
   const key = ctx.positionals[0];
   const { profile, rules } = loadRulesAndProfile(ctx);
   const groups = sourceGroups(rules);
@@ -940,19 +1038,34 @@ function scoutBriefCmd(ctx: Ctx): void {
   }
   if (!group.enabled) ctx.io.err(`warning: ${group.key} is disabled in rules.sources`);
   const tracked = listJobKeys(ctx.tracker().db);
+  const feeds = await readFeeds({
+    group,
+    profile,
+    rules,
+    tracked,
+    today: ctx.today,
+    fetch: ctx.io.fetch,
+  });
   const brief = scoutBrief({
     group,
     profile,
     rules,
     tracked,
     focus: ctx.values.focus,
+    feeds,
     today: ctx.today,
   });
   const out = resolve(ctx.cwd, ctx.values.out ?? join('data', 'scout', `${group.key}.md`));
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, brief, 'utf8');
   if (ctx.values.json) {
-    ctx.io.out(JSON.stringify({ group: group.key, out, tracked: tracked.length }, null, 2));
+    ctx.io.out(
+      JSON.stringify(
+        { group: group.key, out, tracked: tracked.length, open: feeds.jobs.length },
+        null,
+        2,
+      ),
+    );
     return;
   }
   ctx.io.out(out);
@@ -1107,7 +1220,9 @@ async function dailyRun(ctx: Ctx): Promise<void> {
     for (let group = queue.shift(); group; group = queue.shift()) {
       const { key, label } = group;
       try {
-        const brief = scoutBrief({ group, profile, rules, tracked, today: ctx.today });
+        const input = { group, profile, rules, tracked, today: ctx.today };
+        const feeds = await readFeeds({ ...input, fetch: ctx.io.fetch });
+        const brief = scoutBrief({ ...input, feeds });
         const prompt = dailyPrompt(brief);
         const reply = await askTool({
           ...tool,
@@ -1135,7 +1250,7 @@ async function dailyRun(ctx: Ctx): Promise<void> {
     mkdirSync(dirname(resolve(ctx.cwd, file)), { recursive: true });
     writeFileSync(resolve(ctx.cwd, file), JSON.stringify(merged, null, 2), 'utf8');
     const before = new Set(listJobKeys(ctx.tracker().db).map((job) => job.id));
-    addJobs({ ...ctx, positionals: [file] });
+    await addJobs({ ...ctx, positionals: [file] });
     added = listJobs(ctx.tracker().db).filter(
       (job) => !before.has(job.id) && job.status !== 'Skipped',
     ).length;
@@ -1177,17 +1292,29 @@ async function dailyRun(ctx: Ctx): Promise<void> {
 /** Moves New and Shortlisted jobs whose posting is gone to Skipped, and returns their ids. */
 async function skipClosed(ctx: Ctx): Promise<string[]> {
   const { db } = ctx.tracker();
-  const queue = listJobs(db, { status: ['New', 'Shortlisted'], limit: 300 });
-  const closed: string[] = [];
+  const jobs = listJobs(db, { status: ['New', 'Shortlisted'], limit: 300 });
+  const gone = await findGone(
+    jobs.map((job) => job.url),
+    ctx.io.fetch,
+  );
+  const closed = jobs
+    .filter((job) => gone.has(job.url))
+    .map((job) => markSkipped(ctx, job.id, 'Posting closed'));
+  if (closed.length) ctx.io.out(`Moved to Skipped, posting closed: ${closed.join(', ')}`);
+  return closed;
+}
+
+/** The addresses whose posting is gone, checked without AI. */
+async function findGone(urls: string[], get?: typeof fetch): Promise<Set<string>> {
+  const queue = [...new Set(urls)];
+  const gone = new Set<string>();
   const worker = async () => {
-    for (let job = queue.shift(); job; job = queue.shift()) {
-      if (await isGone(job.url, ctx.io.fetch))
-        closed.push(markSkipped(ctx, job.id, 'Posting closed'));
+    for (let url = queue.shift(); url; url = queue.shift()) {
+      if (await isGone(url, get)) gone.add(url);
     }
   };
   await Promise.all(Array.from({ length: 8 }, worker));
-  if (closed.length) ctx.io.out(`Moved to Skipped, posting closed: ${closed.join(', ')}`);
-  return closed;
+  return gone;
 }
 
 function markSkipped(ctx: Ctx, id: string, note: string): string {
