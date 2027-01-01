@@ -277,7 +277,7 @@
         { from: 3.6, to: 6, text: 'Your AI does the paperwork.\nYou do the applying.', size: 124 },
       ];
       const CAPTIONS = [
-        { from: 8.9, to: 14, text: 'New matches land in *your* pipeline.' },
+        { from: 8.9, to: 14, text: 'Every day: new matches, and *CVs_ready.*' },
         { from: 14.4, to: 20.6, text: 'Every role gets a score, a reason, and *the_gap.*' },
         { from: 21, to: 27, text: 'Nothing invented. New wording gets *marked.*' },
         { from: 27.4, to: 33, text: 'Applied? Click once. Follow-up *scheduled.*' },
@@ -285,6 +285,7 @@
         { from: 39, to: 40.5, text: 'Drag jobs along the *board.*', step: 0.02 },
         { from: 40.5, to: 42, text: 'Know who to *message* today.', step: 0.02 },
         { from: 42, to: 43.5, text: 'See what gets *answers.*', step: 0.02 },
+        { from: 43.5, to: 45.5, text: 'Stuck? The guide is *built_in.*', step: 0.02 },
       ];
 
       // Camera over the app: the app point (x, y) sits in the middle of the window at scale s.
@@ -304,7 +305,9 @@
         { t: 33, x: 650, y: 284, s: 1.48 },
         { t: 38.9, x: 650, y: 284, s: 1.48 },
         { t: 38.95, x: 680, y: 326, s: 1.33 },
-        { t: 43.5, x: 680, y: 342, s: 1.38 },
+        { t: 43.45, x: 680, y: 342, s: 1.38 },
+        { t: 43.5, x: 680, y: 300, s: 1.33 },
+        { t: 45.5, x: 680, y: 330, s: 1.38 },
       ];
       const WIN = { x: 60, y: 44, w: 1800, h: 800 };
       function camera(t) {
@@ -409,9 +412,9 @@
         }
         sheets.forEach((s, i) => {
           const target = LOGO[i];
-          if (t < 43.4 || !target) return void (s.el.style.opacity = 0);
+          if (t < 45.4 || !target) return void (s.el.style.opacity = 0);
           s.el.style.backgroundColor = target.colour;
-          const k = back(phase(t, 43.5 + i * 0.06, 0.8));
+          const k = back(phase(t, 45.5 + i * 0.06, 0.8));
           const angle = random(i + 5) * 6.28;
           show(
             s,
@@ -424,7 +427,7 @@
         });
       }
 
-      const PROMPT = 'Find me full stack roles in Europe';
+      const PROMPT = 'Search for new jobs every morning';
       function drawAsk(t) {
         const a = $('ask');
         const enter = out(phase(t, 6.1, 0.6));
@@ -461,7 +464,7 @@
       }
 
       window.film = {
-        length: 48,
+        length: 50,
         pointer,
         /** Where an element of the app or the form is on screen at time t. */
         locate(which, el, t) {
@@ -481,11 +484,11 @@
           drawAsk(t);
 
           const enter = out(phase(t, 8.4, 0.9));
-          const leave = inOut(phase(t, 43.15, 0.4));
+          const leave = inOut(phase(t, 45.15, 0.4));
           const win = $('win');
           win.style.opacity = t < 8.4 ? 0 : 1 - leave;
           // Quick cuts land with a small push.
-          const cut = [33, 39, 40.5, 42].findLast((c) => t >= c && t < c + 0.4);
+          const cut = [33, 39, 40.5, 42, 43.5].findLast((c) => t >= c && t < c + 0.4);
           const push = cut === undefined ? 0 : 1 - out(phase(t, cut, 0.4));
           win.style.transform = `translateY(${lerp(900, 0, enter)}px) scale(${1 - leave * 0.12 - push * 0.035})`;
           const form = t >= 33 && t < 39;
@@ -494,16 +497,16 @@
           place($('app'), camera(t));
           place($('form'), formCamera(t));
 
-          const end = out(phase(t, 44.1, 0.7));
-          $('out').style.opacity = t < 44 ? 0 : 1;
+          const end = out(phase(t, 46.1, 0.7));
+          $('out').style.opacity = t < 46 ? 0 : 1;
           document.querySelectorAll('#out .t').forEach((el, i) => {
-            const k = out(phase(t, 44.1 + i * 0.14, 0.7));
+            const k = out(phase(t, 46.1 + i * 0.14, 0.7));
             el.style.opacity = k;
             el.style.transform = `translateX(${(1 - k) * 80}px)`;
           });
           document.querySelector('#out .hl').style.backgroundSize =
-            `${inOut(phase(t, 45.1, 0.6)) * 100}% 100%`;
-          $('note').style.opacity = t > 8.6 && t < 43 ? 1 : 0;
+            `${inOut(phase(t, 47.1, 0.6)) * 100}% 100%`;
+          $('note').style.opacity = t > 8.6 && t < 45 ? 1 : 0;
           drawPointer(t);
           return end;
         },

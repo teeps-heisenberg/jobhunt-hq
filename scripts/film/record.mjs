@@ -9,7 +9,7 @@
  * and the film is thrown away if that form reports a click on Submit or on consent.
  *
  * Writes output/video/jobhunt-hq-demo.mp4. Needs ffmpeg on PATH or FFMPEG=<path>.
- *   --gif         also refresh docs/images/demo.gif and the README screenshot
+ *   --docs        also refresh the GIF, the small video and the screenshots in docs/images
  *   --draft       10 frames a second, to check a change quickly
  *   --skip-build  reuse the last dashboard build
  */
@@ -45,7 +45,15 @@ const ARRIVALS = [
   ['Lumen Legal', 'Orchard Robotics', 'Pinecrest Clinics'],
   ['Initech', 'Marigold Bank'],
 ];
+const SCREENSHOTS = { jobs: '/', outreach: '/outreach', board: '/board', help: '/help' };
 const STAR = 'juniper-learning-solutions-engineer-eu';
+
+/** Arrivals that come with a CV, as after a daily run. */
+const WITH_CV = {
+  'Juniper Learning': STAR,
+  'Umbrella Analytics': 'umbrella-analytics-solutions-engineer-worldwide',
+  Initech: 'initech-forward-deployed-engineer-london',
+};
 
 /** Fails loudly instead of waiting for ever, and says what it was waiting for. */
 const within = (ms, what, promise) => {
@@ -113,7 +121,7 @@ function formPlan(configDir) {
   });
 }
 
-/** The README's moving picture and its screenshot of the jobs page. */
+/** What the README shows: a GIF, the same film with sound, and one screenshot per page. */
 async function refreshDocs(browser) {
   const images = join(root, 'docs/images');
   const page = await browser.newPage({
@@ -121,16 +129,25 @@ async function refreshDocs(browser) {
     deviceScaleFactor: 1.5,
     colorScheme: 'light',
   });
-  await page.goto(BASE);
-  await sleep(1500);
-  await page.screenshot({ path: join(images, 'dashboard-jobs.png') });
+  for (const [name, path] of Object.entries(SCREENSHOTS)) {
+    await page.goto(`${BASE}${path}`);
+    await sleep(1500);
+    await page.screenshot({ path: join(images, `dashboard-${name}.png`) });
+  }
   const palette =
     'fps=7,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=48:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle';
   const gif = join(images, 'demo.gif');
   // prettier-ignore
-  const made = spawnSync(ffmpeg, ['-y', '-hide_banner', '-loglevel', 'error', '-i', mp4, '-an', '-vf', palette, '-loop', '0', gif], { stdio: 'inherit' });
-  if (made.status !== 0) throw new Error('the GIF could not be made');
-  log(`Wrote ${gif} (${(statSync(gif).size / 1e6).toFixed(1)} MB)`);
+  const made = [
+    [gif, ['-an', '-vf', palette, '-loop', '0']],
+    [join(images, 'demo.mp4'), ['-vf', 'fps=30,scale=1280:-2', '-c:v', 'libx264', '-preset', 'slow', '-crf', '25', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart']],
+  ];
+  for (const [file, options] of made) {
+    const input = ['-y', '-hide_banner', '-loglevel', 'error', '-i', mp4];
+    const { status } = spawnSync(ffmpeg, [...input, ...options, file], { stdio: 'inherit' });
+    if (status !== 0) throw new Error(`${file} could not be made`);
+    log(`Wrote ${file} (${(statSync(file).size / 1e6).toFixed(1)} MB)`);
+  }
 }
 
 async function main() {
@@ -304,8 +321,10 @@ async function main() {
       const commands = [
         ['add-jobs', writeScout(name, { jobs }), '--no-link-check', '--focus', 'full stack'],
       ];
-      if (companies.includes('Juniper Learning')) {
-        commands.push(['tailor', STAR, '--variant', variant, '--no-pdf']);
+      for (const [company, id] of Object.entries(WITH_CV)) {
+        if (companies.includes(company)) {
+          commands.push(['tailor', id, '--variant', variant, '--no-pdf']);
+        }
       }
       const before = await page.evaluate(
         () =>
@@ -416,6 +435,7 @@ async function main() {
       ],
       [40.5, () => show('/outreach', '[data-contact]')],
       [42, () => show('/stats', 'table')],
+      [43.5, () => show('/help', '.guide h2')],
     ];
 
     // ---- roll ----------------------------------------------------------------------------------
@@ -478,7 +498,7 @@ async function main() {
     log(
       `Rendered in ${Math.round((Date.now() - from) / 1000)}s: ${mp4} (${(statSync(mp4).size / 1e6).toFixed(1)} MB)`,
     );
-    if (args.has('--gif')) await refreshDocs(browser);
+    if (args.has('--docs')) await refreshDocs(browser);
   } finally {
     encoder?.stdin.destroy();
     await browser.close();

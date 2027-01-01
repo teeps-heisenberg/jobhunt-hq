@@ -5,7 +5,7 @@
 import { writeFileSync } from 'node:fs';
 
 const RATE = 44_100;
-const LENGTH = 48;
+const LENGTH = 50;
 const TAU = Math.PI * 2;
 const note = (n) => 440 * 2 ** ((n - 69) / 12);
 
@@ -109,9 +109,9 @@ export function writeScore(path) {
   hit(3.5, 0.6);
   for (let i = 0; i < 9; i++) paper(3.2 + i * 0.07, 0.16, i / 5 - 0.8);
   pad(3.5, 2.5, CHORDS[2].pad, 0.05);
-  for (let bar = 0; bar < 19; bar++) {
+  for (let bar = 0; bar < 20; bar++) {
     const at = 6 + bar * 2;
-    if (at >= 43.5) break;
+    if (at >= 45.5) break;
     const chord = CHORDS[bar % 4];
     const full = at >= 8;
     pad(at, 2, chord.pad, 0.042);
@@ -139,24 +139,24 @@ export function writeScore(path) {
   });
   [15.45, 29.1].forEach((at) => tick(at, 0.35));
   sweep(16, 1.2, 0.14, false);
-  [22.1, 44.9].forEach((at) => sweep(at, 0.5, 0.42, false));
+  [22.1, 46.9].forEach((at) => sweep(at, 0.5, 0.42, false));
   sweep(29.2, 0.6, 0.25, false);
   paper(29.75, 0.5, 0.1);
   pluck(29.75, 88, 0.12);
   for (let t = 33.4; t < 36.6; t += 0.052) tick(t, 0.075, 0.2);
   pluck(37.4, 84, 0.12);
   pluck(37.52, 88, 0.12);
-  [33, 39, 40.5, 42].forEach((at) => sweep(at - 0.1, 0.35, 0.24, false));
+  [33, 39, 40.5, 42, 43.5].forEach((at) => sweep(at - 0.1, 0.35, 0.24, false));
   paper(40, 0.4, 0.3);
 
   // The logo stacks up, then one chord to end on.
-  sweep(42.8, 0.8, 0.3, true);
+  sweep(44.8, 0.8, 0.3, true);
   for (let i = 0; i < 9; i++) {
-    paper(43.95 + i * 0.06, 0.32, i / 6 - 0.8);
-    pluck(43.95 + i * 0.06, [60, 64, 67, 72, 76, 79, 84, 88, 91][i], 0.07, i / 6 - 0.8);
+    paper(45.95 + i * 0.06, 0.32, i / 6 - 0.8);
+    pluck(45.95 + i * 0.06, [60, 64, 67, 72, 76, 79, 84, 88, 91][i], 0.07, i / 6 - 0.8);
   }
-  hit(44.5, 0.55);
-  pad(44.5, 3.2, [48, 55, 60, 64, 67], 0.045);
+  hit(46.5, 0.55);
+  pad(46.5, 3.2, [48, 55, 60, 64, 67], 0.045);
 
   let peak = 0;
   for (let i = 0; i < left.length; i++) {

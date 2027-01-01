@@ -126,4 +126,4 @@ Colour carries meaning and stays rare: green is progress and match strength, yel
 ## Demo video
 `pnpm record:demo` renders the film from the live dashboard on fictional data and writes `output/video/jobhunt-hq-demo.mp4` (1920x1080, 60 fps, about five minutes to render). `scripts/film/stage.html` is the set: titles, camera and pointer, all drawn as a function of time. `scripts/film/record.mjs` steps the clock one frame at a time and performs the real actions in between. `scripts/film/score.mjs` synthesises the soundtrack, so there is no music to license. The form in the film is the fixture from `tests/apply`; the render fails if Submit or consent is ever clicked.
 
-Use `--draft` for a one-minute preview, `--skip-build` to reuse the last build, and `--gif` to refresh the images in the README. It needs ffmpeg with libx264 on `PATH`, or `FFMPEG=<path>`.
+Use `--draft` for a one-minute preview, `--skip-build` to reuse the last build, and `--docs` to refresh the GIF, the small video and the screenshots in `docs/images`. It needs ffmpeg with libx264 on `PATH`, or `FFMPEG=<path>`.

@@ -1,13 +1,25 @@
 # JobHunt HQ
 
-**An open-source job-search kit for Claude Code, Codex (ChatGPT) and Cursor.** Describe yourself once. Your AI tool finds roles you can realistically get, scores them honestly, tailors a truthful two-page CV and cover note for each, helps fill application forms without ever submitting, and tracks everything in a local dashboard.
+**An open-source job-search kit for Claude Code, Codex (ChatGPT) and Cursor.** Describe yourself once. Your AI tool finds roles you can realistically get, every day if you like. It scores them honestly, tailors a truthful CV and cover note for the best ones, helps fill application forms without ever submitting, and tracks everything in a local dashboard.
 
-![JobHunt HQ in 48 seconds: new jobs landing in the pipeline, a scored role with its reason and gap, new CV wording marked with a highlighter, a job moving to Applied, and a form filled up to the Submit button](docs/images/demo.gif)
+[![JobHunt HQ in 50 seconds: asking for new jobs every morning, jobs landing in the pipeline, a scored role with its reason and gap, new CV wording marked with a highlighter, a job moving to Applied, a form filled up to the Submit button, and the built-in guide](docs/images/demo.gif)](docs/images/demo.mp4)
+
+[Watch it with sound](docs/images/demo.mp4) (50 seconds, made-up jobs and people)
 
 > It started as a personal workflow. This repo turns it into a kit anyone can run with their own preferences.
 
 ## Why
 Most job tools match keywords. JobHunt HQ filters for what actually blocks you (visa, location, years bar, language, clearance) and tells you the gap before you spend an hour on an application. Everything it writes comes from your own master CV, and every sentence it cannot trace back is listed for you to verify.
+
+## Every morning, if you want it
+Turn on the daily run once, and your computer does this by itself:
+
+1. **Finds** new jobs that fit your location, visa and experience, and moves closed ones to Skipped.
+2. **Scores** each one from 0 to 5, with the reason and the gap.
+3. **Prepares** a CV, a cover note and screening answers for up to 4 of the best, and checks every claim against your master CV.
+4. **Reports** on your dashboard: new jobs, CVs ready to send, and follow-ups due.
+
+You read, correct and apply. [How to turn it on](docs/GUIDE.md#6-get-new-jobs-every-day-if-you-like).
 
 ## Quick start
 **New to this? Follow the [step-by-step guide](docs/GUIDE.md).** It goes from nothing installed to your first tailored CV, then the daily run, its reports and every page of the dashboard, for Windows and Mac.
@@ -51,6 +63,12 @@ You can use the names below or plain words.
 Run `pnpm dev` and open http://localhost:3000. It works the same whichever AI tool you use, and updates by itself while a search runs.
 
 ![The jobs page: a headline with what needs you today, every job as a sheet in its stage, the list, and one job open beside it](docs/images/dashboard-jobs.png)
+
+| Outreach | Board |
+|---|---|
+| ![The outreach page: people to contact, an invite to copy, and the next step for each](docs/images/dashboard-outreach.png) | ![The board: jobs as cards in columns, from New to Offer](docs/images/dashboard-board.png) |
+
+![The Help page: what is ready on this computer, beside the step-by-step guide](docs/images/dashboard-help.png)
 
 - **Jobs**: the headline says what needs you today. Every job is a sheet in the pipeline, and yellow means it is your turn. Open one to see its score, why it fits, the gap, the tailored CV, and any wording to check before you send it.
 - **Outreach**: people you are contacting, the invite to copy, and when each next step is due. You send every message.
@@ -124,6 +142,7 @@ All three files are yours and git-ignored. Start from the examples in `config/` 
 | `sources` | `bigTech`, `ats` (board names), `remote` (sites), `research`, `custom` (your boards). |
 | `scoring.weights`, `scoring.shortlistAt` | Factor weights (must add up to 1) and the score at which a job is suggested as Shortlisted. |
 | `followUpDays` | Days after applying before a follow-up is due. |
+| `dailyCvs` | How many CVs the daily run prepares, 4 by default. 0 means it only finds jobs. |
 
 ### `data/master.json`
 Your master CV: `name`, `title`, `contact` lines, `summary` (plus optional `summaries` keyed alternatives), `skills` as `[group, "a, b, c"]` pairs, `experience` with bullets, `projects`, `education`, `certifications`, `additional`. See `data/examples/master.json` and the schema in `packages/resume/src/schema.ts`. Every tailored CV is a reordering or re-phrasing of this file; nothing is added without being flagged.
