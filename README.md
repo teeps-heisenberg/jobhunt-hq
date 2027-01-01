@@ -2,9 +2,9 @@
 
 **An open-source job-search kit for Claude Code, Codex (ChatGPT) and Cursor.** Describe yourself once. Your AI tool finds roles you can realistically get, every day if you like. It scores them honestly, tailors a truthful CV and cover note for the best ones, helps fill application forms without ever submitting, and tracks everything in a local dashboard.
 
-[![JobHunt HQ in 50 seconds: asking for new jobs every morning, jobs landing in the pipeline, a scored role with its reason and gap, new CV wording marked with a highlighter, a job moving to Applied, a form filled up to the Submit button, and the built-in guide](docs/images/demo.gif)](docs/images/demo.mp4)
+[![JobHunt HQ in 50 seconds: asking for new jobs every morning, jobs landing in the pipeline, a scored role with its reason and gap, new CV wording marked with a highlighter, a job moving to Applied, a form filled up to the Submit button, and the built-in guide](docs/images/demo.gif)](https://cdn.jsdelivr.net/gh/teeps-heisenberg/jobhunt-hq@main/docs/images/demo.mp4)
 
-[Watch it with sound](docs/images/demo.mp4) (50 seconds, made-up jobs and people)
+[Watch it with sound](https://cdn.jsdelivr.net/gh/teeps-heisenberg/jobhunt-hq@main/docs/images/demo.mp4) (50 seconds, made-up jobs and people)
 
 > It started as a personal workflow. This repo turns it into a kit anyone can run with their own preferences.
 
