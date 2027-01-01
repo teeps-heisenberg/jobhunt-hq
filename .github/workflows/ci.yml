@@ -41,3 +41,39 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - run: pnpm test:e2e
+
+  other-systems:
+    name: Install and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm jh doctor
+      - run: pnpm test
+      - run: pnpm build
+
+      - name: Turn the daily search on and off for real
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\n' > "$RUNNER_TEMP/bin/claude"
+          chmod +x "$RUNNER_TEMP/bin/claude"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          cp config/profile.example.yaml config/profile.yaml
+          cp config/rules.example.yaml config/rules.yaml
+          cp data/examples/master.json data/master.json
+          pnpm jh daily-search on --at 08:00 --tool claude
+          launchctl list | grep -i jobhunt
+          pnpm jh daily-search off
+          ! launchctl list | grep -i jobhunt

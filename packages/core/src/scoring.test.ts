@@ -129,10 +129,21 @@ describe('findBlockers', () => {
     for (const visaNote of [
       'No sponsorship mentioned; candidate would need a UK visa.',
       'No visa sponsorship is mentioned.',
+      'No sponsorship, citizenship or clearance mentioned. No AI application policy mentioned.',
+      'No citizenship or security clearance required.',
+      'Security clearance not required; sponsorship not mentioned.',
     ]) {
       expect(blockers({ ...london, visaNote })).toEqual([]);
     }
     expect(blockers({ ...london, visaNote: 'No sponsorship available' })).toHaveLength(1);
+    for (const visaNote of [
+      'No sponsorship, citizenship required',
+      'No degree required, US citizenship required',
+      'No sponsorship, must be a citizen as stated',
+      'Security clearance required, degree not required',
+    ]) {
+      expect(blockers({ ...london, visaNote })).toHaveLength(1);
+    }
     const both = 'Citizens only. No sponsorship mentioned.';
     expect(blockers({ ...london, visaNote: both })).toHaveLength(1);
   });

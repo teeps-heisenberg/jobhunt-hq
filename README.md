@@ -110,8 +110,8 @@ All three files are yours and git-ignored. Start from the examples in `config/` 
 ### `config/rules.yaml`
 | Field | Meaning |
 |---|---|
-| `locations.remoteFrom` | Where you can take remote roles (countries or `EU`). |
-| `locations.relocate` | Cities you would move to. |
+| `locations.remoteFrom` | Where you can take remote roles (countries, or regions such as `EU`). |
+| `locations.relocate` | Cities or countries where you would work on site, your own city included. |
 | `locations.exclude` | Never, for example where a visa is unrealistic. |
 | `visa.needsSponsorshipOutside` | Blocs where you do not need sponsorship, for example `[EU]`. |
 | `visa.skipIf` | Phrases that mark a hard blocker, such as `citizenship required`. |

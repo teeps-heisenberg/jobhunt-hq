@@ -4,7 +4,17 @@
  *
  * Factors are 0..1 and combined with `rules.scoring.weights` into a 0..5 score.
  */
-import { normalizeLocation } from './dedupe.js';
+import {
+  inNamedRegion,
+  isAnywhere,
+  isCountry,
+  mayWorkIn,
+  mentions,
+  names,
+  type Places,
+  readPlaces,
+  tokensOf,
+} from './places.js';
 import type { JobInput, JobStatus, Profile, Rules, ScoringWeights } from './schema.js';
 
 export interface ScoreInput {
@@ -49,143 +59,8 @@ export interface ScoreResult {
 }
 
 // ---------------------------------------------------------------------------
-// Geography helpers
+// Location
 // ---------------------------------------------------------------------------
-
-const EU_COUNTRIES = [
-  'austria',
-  'belgium',
-  'bulgaria',
-  'croatia',
-  'cyprus',
-  'czechia',
-  'czech republic',
-  'denmark',
-  'estonia',
-  'finland',
-  'france',
-  'germany',
-  'greece',
-  'hungary',
-  'ireland',
-  'italy',
-  'latvia',
-  'lithuania',
-  'luxembourg',
-  'malta',
-  'netherlands',
-  'poland',
-  'portugal',
-  'romania',
-  'slovakia',
-  'slovenia',
-  'spain',
-  'sweden',
-];
-
-const BLOCS: Record<string, { aliases: string[]; members: string[] }> = {
-  eu: { aliases: ['eu', 'europe', 'european union', 'eea'], members: EU_COUNTRIES },
-  uk: { aliases: ['uk', 'united kingdom', 'england', 'scotland', 'wales', 'britain'], members: [] },
-  us: { aliases: ['us', 'usa', 'united states', 'america'], members: [] },
-};
-
-const CITY_COUNTRY: Record<string, string> = {
-  lisbon: 'portugal',
-  porto: 'portugal',
-  london: 'uk',
-  manchester: 'uk',
-  edinburgh: 'uk',
-  dublin: 'ireland',
-  amsterdam: 'netherlands',
-  berlin: 'germany',
-  munich: 'germany',
-  hamburg: 'germany',
-  paris: 'france',
-  madrid: 'spain',
-  barcelona: 'spain',
-  milan: 'italy',
-  stockholm: 'sweden',
-  copenhagen: 'denmark',
-  helsinki: 'finland',
-  warsaw: 'poland',
-  prague: 'czechia',
-  vienna: 'austria',
-  brussels: 'belgium',
-  zurich: 'switzerland',
-  toronto: 'canada',
-  vancouver: 'canada',
-  'new york': 'us',
-  'san francisco': 'us',
-  seattle: 'us',
-  austin: 'us',
-  dubai: 'uae',
-  singapore: 'singapore',
-  sydney: 'australia',
-  bangalore: 'india',
-  bengaluru: 'india',
-  hyderabad: 'india',
-};
-
-const REMOTE_ANYWHERE = new Set(['remote', 'anywhere', 'worldwide', 'global']);
-
-function tokensOf(s: string): string[] {
-  return s
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-}
-
-/** True when every word of `phrase` appears in `text` as a whole word sequence. */
-function mentions(text: string, phrase: string): boolean {
-  const t = ` ${tokensOf(text).join(' ')} `;
-  const p = tokensOf(phrase).join(' ');
-  return p.length > 0 && t.includes(` ${p} `);
-}
-
-/** Place names a location implies: its own tokens, the city's country, and the blocs it is in. */
-function placesOf(location: string): Set<string> {
-  const places = new Set<string>();
-  const normalized = normalizeLocation(location);
-  const text = ` ${normalized} `;
-  for (const [city, country] of Object.entries(CITY_COUNTRY)) {
-    if (text.includes(` ${city} `)) places.add(country);
-  }
-  for (const token of normalized.split(' ')) places.add(token);
-  for (const [bloc, def] of Object.entries(BLOCS)) {
-    if (def.aliases.some((a) => mentions(normalized, a))) places.add(bloc);
-    if (def.members.some((m) => mentions(normalized, m) || places.has(m))) places.add(bloc);
-  }
-  return places;
-}
-
-/** `Portugal` -> {portugal, eu}; `EU` -> {eu}. */
-function expandRegion(name: string): Set<string> {
-  const out = new Set<string>();
-  const n = tokensOf(name).join(' ');
-  out.add(n);
-  for (const [bloc, def] of Object.entries(BLOCS)) {
-    if (def.aliases.includes(n)) out.add(bloc);
-    if (def.members.includes(n)) out.add(bloc);
-  }
-  return out;
-}
-
-function isCountry(name: string): boolean {
-  const n = tokensOf(name).join(' ');
-  return (
-    Object.values(CITY_COUNTRY).includes(n) ||
-    Object.values(BLOCS).some((bloc) => bloc.aliases.includes(n) || bloc.members.includes(n))
-  );
-}
-
-function intersects(a: Set<string>, b: Iterable<string>): boolean {
-  for (const x of b) if (a.has(x)) return true;
-  return false;
-}
 
 export type LocationFit = 'remote' | 'relocate' | 'excluded' | 'unknown';
 
@@ -197,19 +72,33 @@ export interface LocationAssessment {
   note: string;
 }
 
+/** The places a job names. A posting that only says the user's own city is in their country. */
+function jobPlaces(job: Pick<JobInput, 'location' | 'region'>, profile: Profile): Places {
+  const places = readPlaces([job.location, job.region ?? ''].join(', '), true);
+  const home = profile.contact.location;
+  const [city = ''] = home.split(',');
+  if (!places.countries.size && !isCountry(city) && mentions(job.location, city)) {
+    for (const country of readPlaces(home, true).countries) places.countries.add(country);
+  }
+  return places;
+}
+
 export function assessLocation(
   job: Pick<JobInput, 'location' | 'region' | 'remote'>,
   profile: Profile,
   rules: Rules,
 ): LocationAssessment {
-  const text = [job.location, job.region ?? ''].join(' ');
-  const places = placesOf(text);
-  const isAnywhere = [...places].some((p) => REMOTE_ANYWHERE.has(p)) && places.size <= 2;
+  const places = jobPlaces(job, profile);
+  const { remoteFrom, relocate, exclude } = rules.locations;
+  const fits = (entries: string[]) =>
+    entries.some((entry) => names(places, entry) || inNamedRegion(places, entry));
 
-  const matchesAny = (list: string[]) =>
-    list.some((entry) => intersects(places, expandRegion(entry)) || mentions(text, entry));
-
-  if (matchesAny(rules.locations.exclude)) {
+  // A posting open in several countries is only excluded when all of them are.
+  const excluded = exclude.filter((entry) => names(places, entry));
+  const left = [...places.countries].filter(
+    (country) => !excluded.some((entry) => names(readPlaces(country), entry)),
+  );
+  if (excluded.length && (places.countries.size <= 1 || !left.length)) {
     return {
       fit: 'excluded',
       needsSponsorship: false,
@@ -217,17 +106,15 @@ export function assessLocation(
     };
   }
 
-  const citizenPlaces = new Set(profile.citizenship.flatMap((c) => [...expandRegion(c)]));
-  const noSponsorshipBlocs = new Set(
-    rules.visa.needsSponsorshipOutside.flatMap((b) => [...expandRegion(b)]),
+  const canWorkThere = [...profile.citizenship, ...rules.visa.needsSponsorshipOutside].some(
+    (entry) => mayWorkIn(places, entry),
   );
-  const canWorkThere = intersects(places, citizenPlaces) || intersects(places, noSponsorshipBlocs);
 
-  if (job.remote && (isAnywhere || matchesAny(rules.locations.remoteFrom))) {
+  if (job.remote && (isAnywhere(places) || fits(remoteFrom))) {
     return { fit: 'remote', needsSponsorship: false, note: 'remote from an allowed location' };
   }
 
-  if (matchesAny(rules.locations.relocate)) {
+  if (fits(relocate)) {
     const [city = ''] = profile.contact.location.split(',');
     // A country on its own is not a city: someone in "Portugal" may still have to move.
     if (canWorkThere && mentions(job.location, city) && !isCountry(city)) {
@@ -306,9 +193,12 @@ const FLUENCY_WORDS = [
   'must',
 ];
 
-/** "No sponsorship mentioned" says the posting is silent, not that it refuses. */
-const SILENT_ON_SPONSORSHIP =
-  /\bno (?:visa )?sponsorship (?:\w+ ){0,2}?(?:mentioned|stated|specified|listed|described)\b/gi;
+/** Parts that say something is not asked for: "No sponsorship or clearance mentioned". */
+const NOT_ASKED = [
+  /\bno (?:(?!\b(?:must|only|but)\b)[^.;])*?\b(?:mentioned|stated|specified|listed|described)\b/gi,
+  /\bno [^.;,]*?\b(?:required|needed)\b/gi,
+  /[^.;,]*\bnot (?:required|needed|mentioned|stated|specified|listed)\b/gi,
+];
 
 const OPTIONAL_WORDS = [
   'plus',
@@ -337,7 +227,6 @@ export function findBlockers(input: ScoreInput): string[] {
   const { job, profile, rules } = input;
   const blockers: string[] = [];
   const texts = requirementTexts(job);
-  const citizenPlaces = new Set(profile.citizenship.flatMap((c) => [...expandRegion(c)]));
   const location = assessLocation(job, profile, rules);
 
   // Years bar.
@@ -351,19 +240,18 @@ export function findBlockers(input: ScoreInput): string[] {
   if (location.fit === 'excluded') blockers.push(location.note);
 
   for (const text of texts) {
+    const stated = NOT_ASKED.reduce((rest, pattern) => rest.replace(pattern, ''), text);
     // Clearance.
-    if (CLEARANCE_PATTERNS.some((p) => mentions(text, p))) {
+    if (CLEARANCE_PATTERNS.some((p) => mentions(stated, p))) {
       blockers.push(`security clearance: "${text}"`);
       continue;
     }
 
     // Citizenship / work authorisation, unless the text names a place the user can work in.
     const skipPhrases = [...rules.visa.skipIf, ...CITIZENSHIP_PATTERNS];
-    const stated = text.replace(SILENT_ON_SPONSORSHIP, '');
     if (skipPhrases.some((p) => mentions(stated, p))) {
-      // Brackets are dropped from job locations, but here they can hold the answer.
-      const places = placesOf(text.replace(/[()]/g, ' '));
-      const covered = intersects(places, citizenPlaces);
+      const places = readPlaces(text);
+      const covered = profile.citizenship.some((entry) => mayWorkIn(places, entry));
       const remoteOk = location.fit === 'remote' && !location.needsSponsorship && covered;
       if (!covered || (!remoteOk && location.needsSponsorship)) {
         blockers.push(`citizenship or work authorisation: "${text}"`);
@@ -597,8 +485,10 @@ export function salaryBand(
   job: Pick<ScoreInput['job'], 'location'>,
   rules: Rules,
 ): [string, string] | undefined {
-  const keys = a.fit === 'remote' ? new Set(['remote']) : placesOf(job.location);
-  return Object.entries(rules.salary).find(([k]) => keys.has(k.toLowerCase()));
+  const places = readPlaces(job.location, true);
+  return Object.entries(rules.salary).find(([key]) =>
+    a.fit === 'remote' ? key.toLowerCase() === 'remote' : names(places, key),
+  );
 }
 
 function salaryFactor(job: ScoreInput['job'], rules: Rules, a: LocationAssessment): Factor {

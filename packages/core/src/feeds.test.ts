@@ -26,6 +26,7 @@ const read = (key: string, pages: Record<string, unknown>, extra: Partial<FeedIn
     tracked: [],
     today,
     fetch: web(pages),
+    pauseMs: 0,
     ...extra,
   });
 
@@ -70,6 +71,21 @@ describe('readFeeds', () => {
       },
     ]);
     expect(result.failed).toEqual(['Amazon', 'Cloudflare', 'Databricks', 'Microsoft', 'Netflix']);
+  });
+
+  it('leaves room for other companies', async () => {
+    const jobs = Array.from({ length: 12 }, (_, i) =>
+      stripe(i + 1, `Full Stack Engineer, Team${'abcdefghijkl'[i]}`, 'London'),
+    );
+    const other = stripe(99, 'AI Engineer', 'London', '2026-09-20');
+    const result = await read('bigTech', {
+      [STRIPE]: { jobs },
+      'https://boards-api.greenhouse.io/v1/boards/cloudflare/jobs': { jobs: [other] },
+    });
+    expect(result.jobs.map((j) => j.company)).toEqual([
+      ...Array.from({ length: 8 }, () => 'Stripe'),
+      'Cloudflare',
+    ]);
   });
 
   it('reads every other list it knows', async () => {

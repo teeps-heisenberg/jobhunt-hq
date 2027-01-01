@@ -5,6 +5,7 @@
 import { z } from 'zod';
 
 import { dedupeJobs, type JobKey, normalizeTitle } from './dedupe.js';
+import { isCountry } from './places.js';
 import type { Profile, Rules } from './schema.js';
 import { assessLocation } from './scoring.js';
 import type { SourceGroup } from './search.js';
@@ -33,6 +34,8 @@ export interface FeedInput {
   tracked: readonly JobKey[];
   today: string;
   fetch?: typeof fetch | undefined;
+  /** Wait between two questions to one site; tests set 0. */
+  pauseMs?: number | undefined;
 }
 
 interface Request {
@@ -42,10 +45,12 @@ interface Request {
 }
 
 const MAX_JOBS = 25;
-const REQUESTS_AT_ONCE = 6;
-/** One search per title and place would grow fast, so only the first few of each are used. */
-const MAX_TITLES = 4;
-const MAX_PLACES = 4;
+/** So one company with hundreds of openings does not hide the others. */
+const MAX_PER_COMPANY = 8;
+/** These sites turn away visitors who ask too often, so each gets a few questions, one by one. */
+const MAX_TITLES = 3;
+const MAX_PLACES = 2;
+const PAUSE_MS = 400;
 
 /** Company name to the name of its public Greenhouse board. */
 const GREENHOUSE = { Stripe: 'stripe', Cloudflare: 'cloudflare', Databricks: 'databricks' };
@@ -83,6 +88,13 @@ function greenhouse(company: string, board: string): Request {
   };
 }
 
+/** Amazon writes countries as three letters. */
+const AMAZON_COUNTRIES: Record<string, string> = Object.fromEntries(
+  'ARE UAE,AUS Australia,AUT Austria,BEL Belgium,BRA Brazil,CAN Canada,CHE Switzerland,CHL Chile,COL Colombia,CRI Costa Rica,CZE Czechia,DEU Germany,DNK Denmark,EGY Egypt,ESP Spain,FIN Finland,FRA France,GBR UK,HKG Hong Kong,IDN Indonesia,IND India,IRL Ireland,ISR Israel,ITA Italy,JOR Jordan,JPN Japan,KOR South Korea,LUX Luxembourg,MEX Mexico,MYS Malaysia,NLD Netherlands,NZL New Zealand,PHL Philippines,POL Poland,PRT Portugal,ROU Romania,SAU Saudi Arabia,SGP Singapore,SWE Sweden,THA Thailand,TUR Turkey,TWN Taiwan,USA USA,VNM Vietnam,ZAF South Africa'
+    .split(',')
+    .map((entry) => [entry.slice(0, 3), entry.slice(4)]),
+);
+
 function amazon(title: string): Request {
   const Body = z.object({
     jobs: z.array(
@@ -102,7 +114,10 @@ function amazon(title: string): Request {
       Body.parse(body).jobs.map((job) => ({
         company: 'Amazon',
         title: job.title,
-        location: job.normalized_location,
+        location: job.normalized_location.replace(
+          /\b[A-Z]{3}$/,
+          (code) => AMAZON_COUNTRIES[code] ?? code,
+        ),
         url: `https://www.amazon.jobs${job.job_path}`,
         postedAt: day(`${job.posted_date} UTC`),
       })),
@@ -245,8 +260,8 @@ function requests({ group, profile, rules }: FeedInput): Request[] {
     ];
   }
   if (group.key === 'remote') {
-    // This board filters by country, so a bloc such as "EU" is no use to it.
-    const countries = remoteFrom.filter((place) => !/^(eu|eea|europe|emea|anywhere)$/i.test(place));
+    // This board filters by country, so "EU" or "Worldwide" is no use to it.
+    const countries = remoteFrom.filter(isCountry);
     return [
       ...(group.targets.includes('himalayas.app') ? each(countries, himalayas) : []),
       ...(group.targets.includes('remoteok.com') ? [remoteOk()] : []),
@@ -282,22 +297,25 @@ export async function readFeeds(input: FeedInput): Promise<FeedResult> {
   since.setUTCDate(since.getUTCDate() - rules.recencyDays);
   const oldest = since.toISOString().slice(0, 10);
 
-  const queue = requests(input);
+  const sites = new Map<string, Request[]>();
+  for (const request of requests(input)) {
+    sites.set(request.name, [...(sites.get(request.name) ?? []), request]);
+  }
   const found = new Map<string, FeedJob>();
-  const failed = new Set<string>();
-  const worker = async () => {
-    for (let request = queue.shift(); request; request = queue.shift()) {
-      if (failed.has(request.name)) continue;
-      try {
+  const failed: string[] = [];
+  const readSite = async (name: string, questions: Request[]) => {
+    try {
+      for (const [i, request] of questions.entries()) {
+        if (i) await new Promise((done) => setTimeout(done, input.pauseMs ?? PAUSE_MS));
         const response = await get(request.url, { signal: AbortSignal.timeout(20_000) });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         for (const job of request.read(await response.json())) found.set(job.url, job);
-      } catch {
-        failed.add(request.name);
       }
+    } catch {
+      failed.push(name); // what it answered before this still counts
     }
   };
-  await Promise.all(Array.from({ length: REQUESTS_AT_ONCE }, worker));
+  await Promise.all([...sites].map(([name, questions]) => readSite(name, questions)));
 
   const fitting = [...found.values()]
     .filter((job) => isWebAddress(job.url) && job.postedAt >= oldest)
@@ -310,13 +328,19 @@ export async function readFeeds(input: FeedInput): Promise<FeedResult> {
     .sort((a, b) => b.postedAt.localeCompare(a.postedAt))
     .map((job) => ({ ...job, role: job.title }));
   // Large companies list the same opening many times; the newest one is enough.
+  const perCompany = new Map<string, number>();
   const jobs = dedupeJobs(fitting, tracked)
-    .unique.slice(0, MAX_JOBS)
+    .unique.filter(({ company }) => {
+      const count = (perCompany.get(company) ?? 0) + 1;
+      perCompany.set(company, count);
+      return count <= MAX_PER_COMPANY;
+    })
+    .slice(0, MAX_JOBS)
     .map(({ role, ...job }) => ({
       ...job,
       company: line(job.company),
       title: line(role),
       location: line(job.location),
     }));
-  return { jobs, failed: [...failed].sort() };
+  return { jobs, failed: failed.sort() };
 }
