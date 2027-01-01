@@ -50,6 +50,8 @@ export default function HelpPage() {
             {tokens.map((token, i) =>
               token.type === 'code' ? (
                 <Command key={i} text={token.text} />
+              ) : token.type === 'heading' && token.depth > 2 ? (
+                <h3 key={i}>{token.text}</h3>
               ) : token.type === 'heading' ? (
                 <h2 key={i} id={slug(token.text)}>
                   {token.text}

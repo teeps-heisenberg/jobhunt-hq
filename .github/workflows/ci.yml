@@ -60,20 +60,39 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm jh doctor
-      - run: pnpm test
+      # The tests use the built packages.
       - run: pnpm build
+      - run: pnpm test
 
-      - name: Turn the daily search on and off for real
-        if: runner.os == 'macOS'
+      - name: Make a profile and a stand-in AI tool
+        shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          printf '#!/bin/sh\n' > "$RUNNER_TEMP/bin/claude"
-          chmod +x "$RUNNER_TEMP/bin/claude"
-          export PATH="$RUNNER_TEMP/bin:$PATH"
           cp config/profile.example.yaml config/profile.yaml
           cp config/rules.example.yaml config/rules.yaml
           cp data/examples/master.json data/master.json
+          mkdir -p "$RUNNER_TEMP/bin"
+          printf '#!/bin/sh\n' > "$RUNNER_TEMP/bin/claude"
+          chmod +x "$RUNNER_TEMP/bin/claude"
+          printf '@exit /b 0\r\n' > "$RUNNER_TEMP/bin/claude.cmd"
+
+      - name: Turn the daily search on and off for real (Mac)
+        if: runner.os == 'macOS'
+        run: |
+          export PATH="$RUNNER_TEMP/bin:$PATH"
           pnpm jh daily-search on --at 08:00 --tool claude
-          launchctl list | grep -i jobhunt
+          launchctl list | grep com.jobhunt-hq
           pnpm jh daily-search off
-          ! launchctl list | grep -i jobhunt
+          if launchctl list | grep com.jobhunt-hq; then exit 1; fi
+
+      - name: Turn the daily search on and off for real (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:RUNNER_TEMP\bin;$env:PATH"
+          pnpm jh daily-search on --at 08:00 --tool claude
+          if ($LASTEXITCODE) { exit 1 }
+          if (-not (schtasks /Query /FO CSV | Select-String -SimpleMatch 'JobHunt')) { exit 1 }
+          pnpm jh daily-search off
+          if ($LASTEXITCODE) { exit 1 }
+          if (schtasks /Query /FO CSV | Select-String -SimpleMatch 'JobHunt') { exit 1 }
+          exit 0

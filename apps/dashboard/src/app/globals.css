@@ -197,6 +197,14 @@ h3 {
     @apply mt-6 scroll-mt-6 text-xl first:mt-0;
   }
 
+  > h3 {
+    @apply mt-3 scroll-mt-6 text-base;
+  }
+
+  ol {
+    @apply grid list-decimal gap-1.5 pl-5;
+  }
+
   > div:has(table) {
     @apply max-w-none overflow-x-auto;
   }

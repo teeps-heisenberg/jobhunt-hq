@@ -62,7 +62,7 @@ describe('docs/GUIDE.md', () => {
     for (const [, name] of guide.matchAll(/pnpm jh ([a-z-]+)/g)) {
       expect(usage).toMatch(new RegExp(`^  ${name}\\b`, 'm'));
     }
-    for (const [, name] of guide.matchAll(/^pnpm (?!jh\b|install\b)([a-z:-]+)/gm)) {
+    for (const [, name] of guide.matchAll(/^pnpm (?!jh\b|install\b|--)([a-z:-]+)/gm)) {
       expect(scripts).toContain(name);
     }
   });

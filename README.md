@@ -10,7 +10,7 @@
 Most job tools match keywords. JobHunt HQ filters for what actually blocks you (visa, location, years bar, language, clearance) and tells you the gap before you spend an hour on an application. Everything it writes comes from your own master CV, and every sentence it cannot trace back is listed for you to verify.
 
 ## Quick start
-**New to this? Follow the [step-by-step guide](docs/GUIDE.md).** It goes from nothing installed to your first tailored CV, for Windows and Mac.
+**New to this? Follow the [step-by-step guide](docs/GUIDE.md).** It goes from nothing installed to your first tailored CV, then the daily run, its reports and every page of the dashboard, for Windows and Mac.
 
 1. **Install** [Git](https://git-scm.com/downloads), [Node 22 or newer](https://nodejs.org), then pnpm with `npm install -g pnpm`.
 2. **Download the kit:**
